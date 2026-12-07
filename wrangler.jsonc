@@ -7,5 +7,20 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "ai": { "binding": "AI", "remote": true },
+  "vectorize": [{ "binding": "VECTORIZE", "index_name": "govbot-sources", "remote": true }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "govbot-poc", "database_id": "82bc54f4-5302-4743-8fab-40b424d90061", "migrations_dir": "migrations", "remote": true }
+  ],
+  "env": {
+    // e2e テスト用。Workers AI と Vectorize は e2e/mock-cloudflare の Worker に置き換え、D1 は手元のものを使う。
+    "e2e": {
+      "d1_databases": [{ "binding": "DB", "database_name": "govbot-poc-e2e", "database_id": "e2e", "migrations_dir": "migrations" }],
+      "services": [
+        { "binding": "AI", "service": "govbot-mock-cloudflare", "entrypoint": "MockAi" },
+        { "binding": "VECTORIZE", "service": "govbot-mock-cloudflare", "entrypoint": "MockVectorize" }
+      ]
+    }
+  }
 }

@@ -1,5 +1,22 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2023", "DOM"], "types": ["node"] },
-  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "e2e", "test"]
+  "compilerOptions": {
+    "lib": [
+      "ES2024",
+      "DOM"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "e2e",
+    "scripts"
+  ],
+  "exclude": [
+    "e2e/mock-cloudflare"
+  ]
 }

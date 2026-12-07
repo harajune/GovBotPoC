@@ -1,0 +1,164 @@
+import ReactMarkdown from "react-markdown";
+import type { Freshness, RelatedFaq, SourceCard } from "../shared/ask";
+import type { Answer } from "./answer";
+import { Button } from "./components/Button";
+
+const CONSULTATION_URL = "https://www.soumu.go.jp/main_sosiki/hyouka/soudan_n/index.html";
+
+const FRESHNESS: Record<Freshness, string> = {
+  fresh: "🟢 新しい情報",
+  check: "🟡 更新日を確認してください",
+  stale: "🔴 古い情報の可能性があります",
+};
+
+type Props = { answer: Answer; question: string; onAsk: (question: string) => void };
+
+export function AnswerView({ answer, question, onAsk }: Props) {
+  return (
+    <section aria-labelledby="answer-heading" className="mt-4 flex flex-col gap-6">
+      <h2 id="answer-heading" className="text-std-24B-150">
+        回答
+      </h2>
+      {answer.category && !answer.noAnswer && !answer.fallback && <p className="text-std-16N-170">{answer.category}の質問として回答しています。</p>}
+
+      {answer.text && (
+        <>
+          <p className="rounded-8 border border-solid-gray-420 bg-solid-gray-50 p-4 text-std-16N-170">
+            この回答は生成AIが作成したもので、誤りを含む可能性があります。必ず公式の情報で確かめてください。
+          </p>
+          <div data-testid="answer" className="flex flex-col gap-4 text-std-16N-170 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6">
+            <ReactMarkdown skipHtml allowedElements={["p", "strong", "em", "ul", "ol", "li", "br"]} unwrapDisallowed>
+              {answer.text}
+            </ReactMarkdown>
+          </div>
+        </>
+      )}
+
+      {answer.clarify && <Clarify {...answer.clarify} onSelect={(option) => onAsk(`${question}（${option}）`)} />}
+      {answer.noAnswer && <NoAnswer />}
+      {answer.fallback && <Fallback faqs={answer.relatedFaqs} />}
+      {answer.sources.length > 0 && <Sources sources={answer.sources} cited={answer.cited} />}
+      {answer.done && !answer.noAnswer && !answer.fallback && <RelatedQuestions faqs={answer.relatedFaqs.slice(1, 4)} onAsk={onAsk} />}
+    </section>
+  );
+}
+
+function Sources({ sources, cited }: { sources: SourceCard[]; cited: string[] }) {
+  return (
+    <section aria-labelledby="sources-heading">
+      <h3 id="sources-heading" className="text-std-20B-150">
+        出典
+      </h3>
+      <ul className="mt-2 flex flex-col gap-3">
+        {sources.map((s) => (
+          <li key={s.id} data-testid="source" className="rounded-8 border border-solid-gray-420 p-4 text-std-16N-170">
+            <p className="text-std-17B-170">
+              ［{cited.indexOf(s.id) + 1}］{" "}
+              {s.kind === "page" ? (
+                <a href={s.url} className="text-key-900 underline" target="_blank" rel="noreferrer">
+                  {s.title}
+                </a>
+              ) : (
+                <>
+                  FAQ {s.id.replace(/^faq:/, "")}：{s.title}
+                </>
+              )}
+            </p>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4">
+              <dt>分野</dt>
+              <dd>{s.category}</dd>
+              <dt>所管</dt>
+              <dd>{s.ministry}</dd>
+              <dt>更新日</dt>
+              <dd>{s.updatedOn ?? `不明（${s.fetchedOn}に取得）`}</dd>
+              <dt>鮮度</dt>
+              <dd>{FRESHNESS[s.freshness]}</dd>
+            </dl>
+            {s.freshness === "stale" && <p className="mt-1">最新の情報は、{s.ministry}のサイトでお確かめください。</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RelatedQuestions({ faqs, onAsk }: { faqs: RelatedFaq[]; onAsk: (question: string) => void }) {
+  if (faqs.length === 0) return null;
+  return (
+    <section aria-labelledby="related-heading">
+      <h3 id="related-heading" className="text-std-20B-150">
+        関連する質問
+      </h3>
+      <ul className="mt-2 flex flex-col gap-2">
+        {faqs.map((f) => (
+          <li key={f.id}>
+            <Button type="button" size="md" variant="text" className="text-left" onClick={() => onAsk(f.question)}>
+              {f.question}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Clarify({ question, options, onSelect }: { question: string; options: string[]; onSelect: (option: string) => void }) {
+  return (
+    <section aria-labelledby="clarify-heading">
+      <h3 id="clarify-heading" className="text-std-17B-170">
+        {question}
+      </h3>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {options.map((option) => (
+          <li key={option}>
+            <Button type="button" size="md" variant="outline" onClick={() => onSelect(option)}>
+              {option}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Consultation() {
+  return (
+    <ul className="mt-2 list-disc pl-6">
+      <li>お住まいの市区町村の窓口</li>
+      <li>
+        <a href={CONSULTATION_URL} className="text-key-900 underline" target="_blank" rel="noreferrer">
+          行政相談（総務省）
+        </a>
+        ：国の行政についての困りごとや、どこに相談したらよいか分からないときの相談を受け付けています。
+      </li>
+    </ul>
+  );
+}
+
+function NoAnswer() {
+  return (
+    <div data-testid="no-answer" className="text-std-16N-170">
+      <p>この質問には、公式の情報からお答えできませんでした。次の窓口にご相談ください。</p>
+      <Consultation />
+    </div>
+  );
+}
+
+function Fallback({ faqs }: { faqs: RelatedFaq[] }) {
+  return (
+    <div data-testid="fallback" className="text-std-16N-170">
+      <p>回答を作成できなかったため、関係しそうなFAQを表示します。解決しないときは、次の窓口にご相談ください。</p>
+      <Consultation />
+      <ul className="mt-4 flex flex-col gap-2">
+        {faqs.map((f) => (
+          <li key={f.id}>
+            <details className="rounded-8 border border-solid-gray-420 p-4">
+              <summary className="cursor-pointer text-std-17B-170">{f.question}</summary>
+              <p className="mt-2 whitespace-pre-wrap">{f.answer.replace(/<([^,<>]+),\s*(https?:\/\/[^>\s]+)>/g, "$1（$2）")}</p>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

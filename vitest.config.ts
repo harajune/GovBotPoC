@@ -1,15 +1,21 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [
-    cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
-      miniflare: { bindings: { ANTHROPIC_API_KEY: "test-key" } },
-    }),
-  ],
   test: {
-    include: ["src/**/*.test.ts"],
-    coverage: { provider: "istanbul", include: ["src/**"], exclude: ["src/**/*.test.ts"], reporter: ["text-summary", "text"] },
+    coverage: { provider: "istanbul", include: ["src/**", "scripts/**"], exclude: ["**/*.test.ts", "**/*.csv"], reporter: ["text-summary", "text"] },
+    projects: [
+      {
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: "./wrangler.jsonc" },
+            remoteBindings: false,
+            miniflare: { bindings: { ANTHROPIC_API_KEY: "test-key", TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
+          }),
+        ],
+        test: { name: "worker", include: ["src/**/*.test.ts"], setupFiles: ["./test/apply-migrations.ts"] },
+      },
+      { test: { name: "scripts", include: ["scripts/**/*.test.ts"], environment: "node" } },
+    ],
   },
 });

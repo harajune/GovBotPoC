@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AskEvent } from "../shared/ask";
 import { sseResponse } from "../../test/sse";
 import { ask } from "./ask";
 
@@ -11,17 +12,21 @@ function mockApi(response: Response) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("ask", () => {
-  it("回答の文を届いた順に渡し、done で終わる", async () => {
-    mockApi(sseResponse([sse("text", { text: "結論です。" }), sse("text", { text: "注意点です。" }), sse("done", {})]));
-    const texts: string[] = [];
+  it("届いたイベントを順に渡し、done で終わる", async () => {
+    mockApi(sseResponse([sse("meta", { category: "子育て", relatedFaqs: [] }), sse("text", { text: "結論です。" }), sse("done", { sources: [] })]));
+    const events: AskEvent[] = [];
 
-    await ask("質問", (t) => texts.push(t));
+    await ask("質問", (e) => events.push(e));
 
-    expect(texts).toEqual(["結論です。", "注意点です。"]);
+    expect(events).toEqual([
+      { event: "meta", data: { category: "子育て", relatedFaqs: [] } },
+      { event: "text", data: { text: "結論です。" } },
+      { event: "done", data: { sources: [] } },
+    ]);
   });
 
   it("質問を /api/ask に送る", async () => {
-    const fetch = mockApi(sseResponse([sse("done", {})]));
+    const fetch = mockApi(sseResponse([sse("done", { sources: [] })]));
 
     await ask("保険証をなくしました", () => {});
 
