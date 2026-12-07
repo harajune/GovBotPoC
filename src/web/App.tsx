@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { QUESTION_MAX_CHARS } from "../shared/ask";
+import { QUESTION_MAX_CHARS, type AskEvent, type Turn } from "../shared/ask";
 import { TERMS_VERSION } from "../shared/terms";
-import { applyEvent, emptyAnswer, type Answer } from "./answer";
+import { addTurn, applyEvent, emptyAnswer, type Answer } from "./answer";
 import { AdminPage } from "./AdminPage";
 import { ask, Refused, sendFeedback } from "./ask";
 import { AnswerView, Consultation } from "./AnswerView";
@@ -105,12 +105,19 @@ function Consent({ onAccept }: { onAccept: () => void }) {
   );
 }
 
+// 会話の1往復。interactionId は、記録した質問と回答の ID。
+type Exchange = { id: number; question: string; answer: Answer; interactionId: string | null };
+
+// 新しい往復を表示したら、質問が画面の上に来るまでスクロールする。表示し直すたびには呼ばれないよう、同じ関数を使い回す。
+const scrollToStart = (element: HTMLElement | null) => element?.scrollIntoView({ block: "start" });
+
 function Chat() {
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<Answer>(emptyAnswer);
+  // ページを開いている間の会話。
+  const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [failure, setFailure] = useState<Failure>("error");
-  const [interactionId, setInteractionId] = useState<string | null>(null);
+  const nextId = useRef(0);
   const turnstile = useRef<HTMLDivElement>(null);
   const session = useRef<Promise<void> | null>(null);
 
@@ -143,16 +150,21 @@ function Chat() {
 
   async function submit(q: string) {
     if (!q.trim() || status === "answering") return;
-    setQuestion(q);
-    setAnswer(emptyAnswer);
-    setInteractionId(null);
+    const id = nextId.current++;
+    const history = exchanges.reduce<Turn[]>((turns, e) => addTurn(turns, e.question, e.answer), []);
+    const update = (change: (exchange: Exchange) => Exchange) => setExchanges((prev) => prev.map((e) => (e.id === id ? change(e) : e)));
+    const onEvent = (event: AskEvent) => update((e) => ({ ...e, answer: applyEvent(e.answer, event) }));
+    setExchanges((prev) => [...prev, { id, question: q, answer: emptyAnswer, interactionId: null }]);
+    setQuestion("");
     setStatus("answering");
-    const onEvent = (event: Parameters<typeof applyEvent>[1]) => setAnswer((prev) => applyEvent(prev, event));
     try {
-      setInteractionId(await withSession(() => ask(q, onEvent)));
+      const interactionId = await withSession(() => ask({ question: q, history }, onEvent));
+      update((e) => ({ ...e, interactionId }));
       setStatus("done");
     } catch (error) {
-      setAnswer(emptyAnswer);
+      // 回答できなかった質問は会話から除き、送り直せるよう入力欄に戻す。
+      setExchanges((prev) => prev.filter((e) => e.id !== id));
+      setQuestion(q);
       setFailure(failureOf(error));
       setStatus("error");
     }
@@ -165,44 +177,60 @@ function Chat() {
 
   return (
     <>
-      <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-2">
-        <label htmlFor="question" className="text-std-17B-170">
-          質問
-        </label>
-        <p id="question-note" className="text-std-16N-170 text-solid-gray-600">
-          個人情報（氏名、住所、電話番号など）は入力しないでください。
-        </p>
-        <Textarea
-          id="question"
-          className="w-full"
-          rows={4}
-          maxLength={QUESTION_MAX_CHARS}
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          aria-describedby="question-note question-count"
-        />
-        <p id="question-count" className="text-std-16N-170 text-solid-gray-600">
-          {question.length}/{QUESTION_MAX_CHARS}文字
-        </p>
-        <Button type="submit" size="lg" variant="solid-fill" aria-disabled={status === "answering" || undefined}>
-          送信
-        </Button>
-      </form>
-      <div ref={turnstile} className="mt-4" />
+      {exchanges.length > 0 && (
+        <ol aria-label="会話" className="mt-6 flex flex-col gap-12">
+          {exchanges.map(({ id, question: asked, answer, interactionId }) => (
+            <li key={id} ref={scrollToStart} data-testid="exchange" className="flex scroll-mt-4 flex-col gap-4">
+              <h2 className="ml-auto w-fit max-w-[85%] rounded-16 bg-key-50 px-4 py-3 text-std-16N-170 break-words whitespace-pre-wrap">
+                <span className="sr-only">質問：</span>
+                {asked}
+              </h2>
+              <AnswerView
+                answer={answer}
+                onAsk={(q) => void submit(q)}
+                onFeedback={interactionId ? (resolved) => withSession(() => sendFeedback(interactionId, resolved)) : undefined}
+              />
+            </li>
+          ))}
+        </ol>
+      )}
 
       <p role="status" className="mt-6 text-std-16N-170">
         {STATUS_TEXT[status]}
       </p>
       {status === "error" && <FailureMessage failure={failure} />}
 
-      {status !== "idle" && status !== "error" && (
-        <AnswerView
-          key={interactionId}
-          answer={answer}
-          onAsk={(q) => void submit(q)}
-          onFeedback={interactionId ? (resolved) => withSession(() => sendFeedback(interactionId, resolved)) : undefined}
-        />
-      )}
+      {/* 会話を読み返している間も質問できるよう、入力欄は画面の下に固定する。 */}
+      <form onSubmit={onSubmit} className="question-form sticky bottom-0 mt-6 flex flex-col gap-2 border-t border-solid-gray-420 bg-white py-4">
+        <div className="flex items-baseline justify-between gap-4">
+          <label htmlFor="question" className="text-std-17B-170">
+            質問
+          </label>
+          <p id="question-count" className="text-std-16N-170 text-solid-gray-600">
+            {question.length}/{QUESTION_MAX_CHARS}文字
+          </p>
+        </div>
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Textarea
+              id="question"
+              className="w-full"
+              rows={2}
+              maxLength={QUESTION_MAX_CHARS}
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              aria-describedby="question-note question-count"
+            />
+          </div>
+          <Button type="submit" size="md" variant="solid-fill" aria-disabled={status === "answering" || undefined}>
+            送信
+          </Button>
+        </div>
+        <p id="question-note" className="text-std-16N-170 text-solid-gray-600">
+          個人情報（氏名、住所、電話番号など）は入力しないでください。
+        </p>
+        <div ref={turnstile} />
+      </form>
     </>
   );
 }

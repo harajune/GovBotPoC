@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageStreamParams, BetaSearchResultBlockParam, BetaToolUnion, BetaUsage } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { AskEvent, SourceCard } from "../shared/ask";
+import type { AskEvent, SourceCard, Turn } from "../shared/ask";
 import { freshness, todayInJapan } from "./freshness";
 import type { SearchResult, Source } from "./search";
 
@@ -14,6 +14,7 @@ const LINK = /<([^,<>]+),\s*(https?:\/\/[^>\s]+)>/g;
 
 const SYSTEM = `あなたは、国や自治体の制度や手続きについて住民の質問に答える相談チャットボットです。
 回答の根拠にしてよいのは、質問と一緒に渡す検索結果だけです。検索結果は、政府の公式FAQと公式ページから取り出したものです。
+それまでの会話は、質問が何を指しているか（「それ」「その手続」など）を読み取るためだけに使い、回答の根拠にはしない。
 
 回答の書き方:
 - 検索結果に書かれていないことは書かない。一般知識や推測で補わず、検索結果にない助言（「〜しておくとよいでしょう」など）も足さない。
@@ -83,7 +84,7 @@ export function searchResults(result: SearchResult): BetaSearchResultBlockParam[
   ];
 }
 
-function request(question: string, result: SearchResult): BetaMessageStreamParams {
+function request(question: string, history: Turn[], result: SearchResult): BetaMessageStreamParams {
   return {
     model: MODEL,
     max_tokens: MAX_OUTPUT_TOKENS,
@@ -92,13 +93,19 @@ function request(question: string, result: SearchResult): BetaMessageStreamParam
     fallbacks: "default",
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     tools: TOOLS,
-    messages: [{ role: "user", content: [...searchResults(result), { type: "text", text: `質問：${question}` }] }],
+    messages: [
+      ...history.flatMap((turn) => [
+        { role: "user" as const, content: `質問：${turn.question}` },
+        { role: "assistant" as const, content: turn.answer },
+      ]),
+      { role: "user", content: [...searchResults(result), { type: "text", text: `質問：${question}` }] },
+    ],
   };
 }
 
 // 生成AIを呼ぶ前に、利用料の上限を見積もる。入力はすべてキャッシュの書き込みの料金で、出力は上限まで使うとみなす。
-export function maxCostUsd(question: string, result: SearchResult): number {
-  const inputTokens = JSON.stringify(request(question, result)).length * TOKENS_PER_CHAR;
+export function maxCostUsd(question: string, history: Turn[], result: SearchResult): number {
+  const inputTokens = JSON.stringify(request(question, history, result)).length * TOKENS_PER_CHAR;
   return (inputTokens * PRICE.cacheWrite + MAX_OUTPUT_TOKENS * PRICE.output) / 1_000_000;
 }
 
@@ -113,8 +120,8 @@ export function costUsd(usage: BetaUsage): number {
 }
 
 // 回答を生成して画面に送り、使ったトークン数を返す。
-export async function answer(client: Anthropic, question: string, result: SearchResult, send: (event: AskEvent) => Promise<void>): Promise<BetaUsage> {
-  const stream = client.beta.messages.stream(request(question, result));
+export async function answer(client: Anthropic, question: string, history: Turn[], result: SearchResult, send: (event: AskEvent) => Promise<void>): Promise<BetaUsage> {
+  const stream = client.beta.messages.stream(request(question, history, result));
 
   const cited: string[] = [];
   for await (const event of stream) {

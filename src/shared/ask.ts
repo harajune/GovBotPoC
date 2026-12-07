@@ -1,6 +1,12 @@
 export const QUESTION_MAX_CHARS = 500;
+// 生成AIに送る会話の往復数と、1往復の回答の文字数。
+export const HISTORY_MAX_TURNS = 5;
+export const HISTORY_ANSWER_MAX_CHARS = 2000;
 
-export type AskRequest = { question: string };
+// 会話の1往復。回答は、引用の印を除いた回答の文。
+export type Turn = { question: string; answer: string };
+
+export type AskRequest = { question: string; history?: Turn[] };
 
 // 回答の応答に付ける、記録した質問と回答の ID。フィードバックを送るときに使う。
 export const INTERACTION_ID_HEADER = "x-interaction-id";

@@ -15,6 +15,10 @@ async function submit(page: Page, question: string) {
   await page.getByRole("button", { name: "送信" }).click();
 }
 
+// 会話の往復（質問とその回答）。
+const exchanges = (page: Page) => page.getByTestId("exchange");
+const askedIn = (exchange: ReturnType<typeof exchanges>) => exchange.getByRole("heading", { level: 2 });
+
 function axe(page: Page) {
   return new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
 }
@@ -88,11 +92,11 @@ test("関連する質問を3件表示し、押すとその質問で回答する"
   await expect(related).toHaveText(["妊娠届は本人でなくても届出できますか。", "母子健康手帳はどこで受け取れますか。", "妊婦健康診査の費用は助成されますか。"]);
   await related.nth(1).click();
 
-  await expect(page.getByLabel("質問", { exact: true })).toHaveValue("母子健康手帳はどこで受け取れますか。");
+  await expect(askedIn(exchanges(page).nth(1))).toHaveText("質問：母子健康手帳はどこで受け取れますか。");
   await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
 });
 
-test("聞き返しの選択肢を押すと、元の質問を付けずに選んだ選択肢だけで質問し、回答する", async ({ page }) => {
+test("聞き返しの選択肢を押すと、元の質問を付けずに選んだ選択肢だけで質問し、回答する。聞き返しは会話に残る", async ({ page }) => {
   await open(page);
   await submit(page, AMBIGUOUS);
 
@@ -100,9 +104,71 @@ test("聞き返しの選択肢を押すと、元の質問を付けずに選ん�
   await expect(clarify.getByRole("button")).toHaveText(CLARIFY.options);
   await clarify.getByRole("button", { name: CLARIFY.options[1] }).click();
 
-  await expect(page.getByLabel("質問", { exact: true })).toHaveValue(CLARIFY.options[1]);
-  await expect(page.getByTestId("answer")).toContainText(ANSWER[0][0]);
-  await expect(page.getByRole("region", { name: CLARIFY.question })).toHaveCount(0);
+  await expect(askedIn(exchanges(page).nth(1))).toHaveText(`質問：${CLARIFY.options[1]}`);
+  await expect(exchanges(page).nth(1).getByTestId("answer")).toContainText(ANSWER[0][0]);
+  await expect(exchanges(page).nth(0).getByRole("region", { name: CLARIFY.question })).toBeVisible();
+});
+
+test("続けて質問すると、それまでの質問と回答が会話として順に残り、前の質問を踏まえて回答する", async ({ page }) => {
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  await submit(page, "それはどこに出すの？");
+
+  await expect(page.getByLabel("質問", { exact: true })).toHaveValue("");
+  await expect(exchanges(page)).toHaveCount(2);
+  await expect(askedIn(exchanges(page).nth(0))).toHaveText(`質問：${QUESTION}`);
+  await expect(exchanges(page).nth(0).getByTestId("answer")).toContainText(ANSWER[2][1]);
+  await expect(askedIn(exchanges(page).nth(1))).toHaveText("質問：それはどこに出すの？");
+  await expect(exchanges(page).nth(1).getByTestId("answer")).toContainText(`${QUESTION}」に続けて答えます。`);
+});
+
+test("会話を読み返している間も入力欄は画面の下に見えていて、読んでいる位置のまま入力でき、送ると新しい質問が見えるまでスクロールする", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.getByRole("button", { name: "送信" })).toBeInViewport();
+  // Playwright の fill はページをスクロールするので、キーボードで入力して送る。
+  await page.getByLabel("質問", { exact: true }).focus();
+  await page.keyboard.insertText("それはどこに出すの？");
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.keyboard.press("Enter");
+
+  await expect(askedIn(exchanges(page).nth(1))).toBeInViewport();
+});
+
+test("会話の中をキーボードで移っても、フォーカスした要素が画面の下の入力欄に隠れない", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  const formTop = async () => (await page.locator("form").boundingBox())!.y;
+  const focused = () => page.evaluate(() => ({ inForm: !!document.activeElement?.closest("form"), bottom: document.activeElement!.getBoundingClientRect().bottom }));
+
+  // 画面の上から、Tab で入力欄に着くまで順に移る。
+  await page.getByRole("heading", { level: 1 }).click();
+  let inForm = false;
+  for (let i = 0; i < 20 && !inForm; i++) {
+    await page.keyboard.press("Tab");
+    const element = await focused();
+    inForm = element.inForm;
+    if (!inForm) expect(element.bottom).toBeLessThanOrEqual(await formTop());
+  }
+  expect(inForm).toBe(true);
+
+  // 画面の上を読んでいるときに、入力欄から Shift+Tab で会話に戻る。
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByLabel("質問", { exact: true }).focus();
+  await page.keyboard.press("Shift+Tab");
+  const back = await focused();
+  expect(back.inForm).toBe(false);
+  expect(back.bottom).toBeLessThanOrEqual(await formTop());
 });
 
 test("相談の範囲外の質問には、生成AIの回答ではなく窓口を案内する", async ({ page }) => {
@@ -161,7 +227,7 @@ test("質問は500文字までしか入力できず、文字数を表示する",
   await expect(page.getByText("500/500文字")).toBeVisible();
 });
 
-test("アクセシビリティの問題がない（同意の画面、回答と出典の表示後も含む）", async ({ page }) => {
+test("アクセシビリティの問題がない（同意の画面、回答と出典の表示後、会話が続いた後も含む）", async ({ page }) => {
   await page.goto("/");
   expect((await axe(page)).violations).toEqual([]);
 
@@ -169,6 +235,14 @@ test("アクセシビリティの問題がない（同意の画面、回答と�
   await submit(page, QUESTION);
   await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
   expect((await axe(page)).violations).toEqual([]);
+
+  await submit(page, "それはどこに出すの？");
+  await expect(exchanges(page).nth(1).getByTestId("answer")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+  const results = await axe(page);
+  expect(results.violations).toEqual([]);
+  // axe は、aria で参照する id の重複を、違反ではなく要確認として返す。
+  expect(results.incomplete.filter((r) => r.id === "duplicate-id-aria")).toEqual([]);
 });
 
 test("画面にセキュリティヘッダを付ける", async ({ request }) => {

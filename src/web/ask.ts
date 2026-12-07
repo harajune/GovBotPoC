@@ -17,11 +17,11 @@ export async function refusalOf(res: Response): Promise<Refused> {
 }
 
 // API から届いたイベントを順に onEvent に渡し、記録した質問と回答の ID を返す。done で終わり、error か途中で切れたときは例外を投げる。
-export async function ask(question: string, onEvent: (event: AskEvent) => void): Promise<string | null> {
+export async function ask(request: AskRequest, onEvent: (event: AskEvent) => void): Promise<string | null> {
   const res = await fetch("/api/ask", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ question } satisfies AskRequest),
+    body: JSON.stringify(request),
   });
   if (!res.ok || !res.body) throw await refusalOf(res);
 

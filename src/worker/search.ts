@@ -9,6 +9,8 @@ const TOP_K = 20;
 const MAX_FAQS = 5;
 const MAX_PAGE_CHUNKS = 5;
 const MAX_RELATED_FAQS = 10;
+// 会話の質問を、今の質問に足すときの重み。
+const HISTORY_WEIGHT = 0.6;
 
 export type SearchBindings = { AI: Ai; VECTORIZE: VectorizeIndex; DB: D1Database };
 
@@ -35,13 +37,19 @@ export type SearchResult = {
   relatedFaqs: RelatedFaq[];
 };
 
-export async function search(env: SearchBindings, question: string): Promise<SearchResult | null> {
-  const { data } = (await env.AI.run(EMBEDDING_MODEL, { text: [question] })) as { data: number[][] };
+// previousQuestions は、会話のそれまでの質問。
+export async function search(env: SearchBindings, question: string, previousQuestions: string[] = []): Promise<SearchResult | null> {
+  const texts = previousQuestions.length ? [question, previousQuestions.join("\n")] : [question];
+  const { data } = (await env.AI.run(EMBEDDING_MODEL, { text: texts })) as { data: number[][] };
+  // 「それはいつまで？」のような続きの質問は会話の話題で探し、話題を変えた質問は今の質問の話題で探せるよう、
+  // 会話の質問のベクトルを今の質問より軽く足す。
+  const [current, history] = data;
+  const vector = history ? current.map((x, i) => x + HISTORY_WEIGHT * history[i]) : current;
   // FAQ とページは別々に探し、ページの区切りが FAQ を押し出さないようにする。
   // 候補選びは近似で、少ない件数で探すと上位の区切りが漏れるため、ページも FAQ と同じ件数を探す。
   // しきい値と順位は、近似ではなく正確な類似度で決める。
   const [faqMatches, pageMatches] = await Promise.all(
-    (["faq", "page"] as const).map(async (kind) => (await env.VECTORIZE.query(data[0], { topK: TOP_K, returnValues: true, filter: { kind } })).matches),
+    (["faq", "page"] as const).map(async (kind) => (await env.VECTORIZE.query(vector, { topK: TOP_K, returnValues: true, filter: { kind } })).matches),
   );
   if (!faqMatches.length || faqMatches[0].score < MIN_FAQ_SCORE) return null;
 
