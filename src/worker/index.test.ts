@@ -1,93 +1,30 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { anthropicStreamEvents, type Block, type Usage } from "../../test/anthropic-sse";
-import { seed } from "../../test/search-fixtures";
-import { parseSSE, sseResponse } from "../../test/sse";
+import {
+  bindings,
+  claudeAnswers,
+  cookieOf,
+  eventsOf,
+  limiter,
+  meter,
+  mockClaude,
+  ONE_MATCH,
+  ORIGIN,
+  postSession,
+  reset,
+  sentToClaude,
+  startSession,
+  statusOf,
+  VERIFIED,
+  type Match,
+} from "../../test/worker-app";
 import app from "./index";
-
-type Match = { id: string; score: number };
-type Siteverify = { success: boolean; hostname?: string; action?: string };
-
-const ORIGIN = "http://localhost";
-const VERIFIED: Siteverify = { success: true, hostname: "localhost", action: "session" };
-const ONE_MATCH: Match[] = [{ id: "faq:A-1#0", score: 0.8 }];
-
-// レート制限の代わり。キーごとに、上限の回数までだけ通す。
-function limiter(limit = Infinity) {
-  const counts = new Map<string, number>();
-  return {
-    limit: async ({ key }: { key: string }) => {
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-      return { success: counts.get(key)! <= limit };
-    },
-  };
-}
-
-function bindings(matches: Match[], overrides: object = {}) {
-  return {
-    ...env,
-    AI: { run: async () => ({ shape: [1, 2], data: [[0.1, 0.2]] }) },
-    VECTORIZE: {
-      // Vectorize と同じく、種類で絞り込み、類似度の高い順に topK 件まで返す。
-      query: async (_: number[], { topK, filter }: { topK: number; filter?: { kind?: string } }) => {
-        const found = matches
-          .filter((m) => !filter?.kind || m.id.startsWith(`${filter.kind}:`))
-          .toSorted((a, b) => b.score - a.score)
-          .slice(0, topK);
-        return { count: found.length, matches: found };
-      },
-    },
-    SESSION_RATE_LIMITER: limiter(),
-    IP_RATE_LIMITER: limiter(),
-    ...overrides,
-  };
-}
-
-const meter = () => env.USAGE.get(env.USAGE.idFromName("usage"));
-
-function postSession(b: object, headers: Record<string, string> = {}, url = `${ORIGIN}/api/session`) {
-  return app.request(url, { method: "POST", headers: { origin: new URL(url).origin, "content-type": "application/json", ...headers }, body: JSON.stringify({ token: "token" }) }, b);
-}
-
-// Turnstile の確認の結果を決めて、セッションを始める。
-async function startSession(b: object = bindings([]), outcome: Siteverify = VERIFIED, url?: string) {
-  const siteverify = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(outcome));
-  const res = await postSession(b, {}, url);
-  siteverify.mockRestore();
-  return res;
-}
-
-const cookieOf = (res: Response) => res.headers.get("set-cookie")?.split(";")[0] ?? "";
 
 let cookie: string;
 
 function ask(body: unknown, matches: Match[] = ONE_MATCH, b: object = bindings(matches), headers: Record<string, string> = {}) {
   return app.request("/api/ask", { method: "POST", headers: { origin: ORIGIN, cookie, "content-type": "application/json", ...headers }, body: JSON.stringify(body) }, b);
 }
-
-async function statusOf(response: Response | Promise<Response>) {
-  const res = await response;
-  await res.text();
-  return res.status;
-}
-
-function mockClaude(response: () => Response) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async () => response());
-}
-
-function claudeAnswers(blocks: Block[], usage: Partial<Usage> = {}) {
-  return mockClaude(() => sseResponse(anthropicStreamEvents(blocks, usage)));
-}
-
-async function sentToClaude(fetch: ReturnType<typeof mockClaude>) {
-  const request = new Request(...(fetch.mock.calls[0] as [RequestInfo, RequestInit]));
-  return (await request.json()) as {
-    model: string;
-    messages: { content: { type: string; source?: string; title?: string; text?: string; content?: { text: string }[]; citations?: { enabled: boolean } }[] }[];
-  };
-}
-
-const eventsOf = async (res: Response) => parseSSE(await res.text());
 
 // 子育ての FAQ 12件とページ 6件を、類似度の高い順に交互に並べる。
 const manyMatches: Match[] = Array.from({ length: 12 }, (_, i) => [
@@ -96,8 +33,7 @@ const manyMatches: Match[] = Array.from({ length: 12 }, (_, i) => [
 ]).flat();
 
 beforeEach(async () => {
-  await runInDurableObject(meter(), (_, state) => state.storage.deleteAll());
-  await seed(env.DB);
+  await reset();
   cookie = cookieOf(await startSession());
 });
 afterEach(() => {
@@ -395,12 +331,12 @@ describe("自サイト以外からの要求", () => {
   it.each([
     ["Origin のない", {}],
     ["別のサイトからの", { origin: "https://evil.example" }],
-  ])("%s要求には 403 を返し、Claude も Turnstile も呼ばない", async (_, headers) => {
+  ])("%s POST の要求には 403 を返し、Claude も Turnstile も呼ばない", async (_, headers) => {
     const fetch = claudeAnswers([{ type: "text", text: ["回答"] }]);
     const post = (path: string) =>
       app.request(path, { method: "POST", headers: { cookie, "content-type": "application/json", ...headers }, body: JSON.stringify({ question: "保険証をなくしました", token: "token" }) }, bindings(ONE_MATCH));
 
-    for (const res of [await post("/api/ask"), await post("/api/session")]) {
+    for (const res of [await post("/api/ask"), await post("/api/session"), await post("/api/feedback")]) {
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({ error: "forbidden" });
     }

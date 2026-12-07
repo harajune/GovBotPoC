@@ -2,8 +2,13 @@ export const QUESTION_MAX_CHARS = 500;
 
 export type AskRequest = { question: string };
 
+// 回答の応答に付ける、記録した質問と回答の ID。フィードバックを送るときに使う。
+export const INTERACTION_ID_HEADER = "x-interaction-id";
+
+export type FeedbackRequest = { interactionId: string; resolved: boolean };
+
 // API が要求を断ったときの理由。
-export type ApiError = "forbidden" | "turnstile" | "session" | "rate_limit" | "invalid" | "daily_limit";
+export type ApiError = "forbidden" | "turnstile" | "session" | "rate_limit" | "invalid" | "daily_limit" | "not_found";
 
 // 鮮度：fresh（🟢）、check（🟡 要確認）、stale（🔴 古い）
 export type Freshness = "fresh" | "check" | "stale";

@@ -249,3 +249,22 @@ test("その日の生成AIの利用量が上限に達したときは、そのこ
   await expect(fallback.getByText(faq.question)).toBeVisible();
   await expect(page.getByTestId("answer")).toHaveCount(0);
 });
+
+test("回答の下で、解決したかを送れる", async ({ page }) => {
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  await page.getByRole("button", { name: "解決した", exact: true }).click();
+
+  await expect(page.getByText("ご回答ありがとうございました。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "解決した", exact: true })).toHaveCount(0);
+});
+
+test("回答できなかったときは、解決したかを尋ねない", async ({ page }) => {
+  await open(page);
+  await submit(page, "おいしいラーメン屋を教えて");
+
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+  await expect(page.getByText("この回答で解決しましたか？")).toHaveCount(0);
+});
