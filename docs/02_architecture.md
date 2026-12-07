@@ -327,7 +327,9 @@ sequenceDiagram
 
 - GitHub Actions（`.github/workflows/ci.yml`）で、PRとmainへのpushのたびに、型、ユニットテスト（カバレッジ付き）、本番のビルド（`wrangler deploy --dry-run`）、e2eテストを確かめる。これらはCloudflareにつながず、シークレットも使わない。
 - mainへのpushでは、すべて通ったあとにD1のマイグレーションを適用し、`pnpm run deploy`で本番にデプロイする。mainの実行は順に行い、デプロイを重ねない。
-- デプロイには、リポジトリのシークレット`CLOUDFLARE_API_TOKEN`を使う。GovBot PoCのアカウントに限り、Workersの編集とD1の編集の権限を持たせる。
+- デプロイには、環境`production`のシークレット`CLOUDFLARE_API_TOKEN`を使う。GovBot PoCのアカウントに限り、Workersの編集とD1の編集の権限を持たせる。環境`production`はmainからしか使えない。
+- mainはルールセットで守る。削除と強制pushは誰もできない。持ち主（リポジトリの管理者）以外は、CI（`test`、`e2e`）が通ったPRでしか変更できない。
+- 外部の人のPRでは、CIを動かすたびに持ち主の承認が要る。
 - マイグレーションはデプロイの前に適用されるため、前の版のコードでも動く変更（表や列を足す）に限る。
 - NodeとpnpmのバージョンはCIと手元で同じにする（`.node-version`、`package.json`の`packageManager`）。
 
