@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ANSWER } from "./fixtures.ts";
+import { AMBIGUOUS, ANSWER, CLARIFY } from "./fixtures.ts";
 
 const QUESTION = "妊娠したらどんな手続をする？";
 
@@ -83,6 +83,19 @@ test("関連する質問を3件表示し、押すとその質問で回答する"
 
   await expect(page.getByLabel("質問", { exact: true })).toHaveValue("母子健康手帳はどこで受け取れますか。");
   await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+});
+
+test("聞き返しの選択肢を押すと、元の質問を付けずに選んだ選択肢だけで質問し、回答する", async ({ page }) => {
+  await open(page);
+  await submit(page, AMBIGUOUS);
+
+  const clarify = page.getByRole("region", { name: CLARIFY.question });
+  await expect(clarify.getByRole("button")).toHaveText(CLARIFY.options);
+  await clarify.getByRole("button", { name: CLARIFY.options[1] }).click();
+
+  await expect(page.getByLabel("質問", { exact: true })).toHaveValue(CLARIFY.options[1]);
+  await expect(page.getByTestId("answer")).toContainText(ANSWER[0][0]);
+  await expect(page.getByRole("region", { name: CLARIFY.question })).toHaveCount(0);
 });
 
 test("相談の範囲外の質問には、生成AIの回答ではなく窓口を案内する", async ({ page }) => {
