@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { QUESTION_MAX_CHARS } from "../shared/ask";
+import { applyEvent, emptyAnswer, type Answer } from "./answer";
 import { ask } from "./ask";
+import { AnswerView } from "./AnswerView";
 import { Button } from "./components/Button";
 import { Textarea } from "./components/Textarea";
 
@@ -15,21 +17,28 @@ const STATUS_TEXT: Record<Status, string> = {
 
 export function App() {
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
+  const [asked, setAsked] = useState("");
+  const [answer, setAnswer] = useState<Answer>(emptyAnswer);
   const [status, setStatus] = useState<Status>("idle");
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!question.trim() || status === "answering") return;
-    setAnswer("");
+  async function submit(q: string) {
+    if (!q.trim() || status === "answering") return;
+    setQuestion(q);
+    setAsked(q);
+    setAnswer(emptyAnswer);
     setStatus("answering");
     try {
-      await ask(question, (text) => setAnswer((prev) => prev + text));
+      await ask(q, (event) => setAnswer((prev) => applyEvent(prev, event)));
       setStatus("done");
     } catch {
-      setAnswer("");
+      setAnswer(emptyAnswer);
       setStatus("error");
     }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void submit(question);
   }
 
   return (
@@ -73,19 +82,7 @@ export function App() {
           </p>
         )}
 
-        {answer && (
-          <section aria-labelledby="answer-heading" className="mt-4">
-            <h2 id="answer-heading" className="text-std-24B-150">
-              回答
-            </h2>
-            <p className="mt-2 rounded-8 border border-solid-gray-420 bg-solid-gray-50 p-4 text-std-16N-170">
-              この回答は生成AIが作成したもので、誤りを含む可能性があります。必ず公式の情報で確かめてください。
-            </p>
-            <div data-testid="answer" className="mt-4 whitespace-pre-wrap text-std-16N-170">
-              {answer}
-            </div>
-          </section>
-        )}
+        {status !== "idle" && status !== "error" && <AnswerView answer={answer} question={asked} onAsk={(q) => void submit(q)} />}
       </main>
     </div>
   );

@@ -1,5 +1,19 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2023"], "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"] },
-  "include": ["src/worker", "src/shared", "src/**/*.test.ts", "test"]
+  "compilerOptions": {
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types"
+    ]
+  },
+  "include": [
+    "src/worker",
+    "src/shared",
+    "src/**/*.test.ts",
+    "test",
+    "e2e/mock-cloudflare"
+  ]
 }
