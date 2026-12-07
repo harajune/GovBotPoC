@@ -29,7 +29,7 @@ export function AnswerView({ answer, onAsk, onFeedback }: Props) {
       {answer.text && (
         <>
           <p className="rounded-8 border border-solid-gray-420 bg-solid-gray-50 p-4 text-std-16N-170">
-            この回答は生成AIが作成したもので、誤りを含む可能性があります。必ず公式の情報で確かめてください。
+            この回答は、出典の公式の情報をもとにGovBot PoCが生成AIで作成したもので、誤りを含む可能性があります。必ず公式の情報で確かめてください。
           </p>
           <div data-testid="answer" className="flex flex-col gap-4 text-std-16N-170 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6">
             <ReactMarkdown skipHtml allowedElements={["p", "strong", "em", "ul", "ol", "li", "br"]} unwrapDisallowed>

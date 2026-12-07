@@ -46,16 +46,14 @@ export async function search(env: SearchBindings, question: string, previousQues
   const [current, history] = data;
   const vector = history ? current.map((x, i) => x + HISTORY_WEIGHT * history[i]) : current;
   // FAQ とページは別々に探し、ページの区切りが FAQ を押し出さないようにする。
+  // 候補選びは近似で、少ない件数で探すと上位の区切りが漏れるため、ページも FAQ と同じ件数を探す。
   // しきい値と順位は、近似ではなく正確な類似度で決める。
   const [faqMatches, pageMatches] = await Promise.all(
-    (["faq", "page"] as const).map(async (kind) => {
-      const topK = kind === "faq" ? TOP_K : MAX_PAGE_CHUNKS;
-      return (await env.VECTORIZE.query(vector, { topK, returnValues: true, filter: { kind } })).matches;
-    }),
+    (["faq", "page"] as const).map(async (kind) => (await env.VECTORIZE.query(vector, { topK: TOP_K, returnValues: true, filter: { kind } })).matches),
   );
   if (!faqMatches.length || faqMatches[0].score < MIN_FAQ_SCORE) return null;
 
-  const matches = [...faqMatches, ...pageMatches.filter((m) => m.score >= MIN_PAGE_SCORE)];
+  const matches = [...faqMatches, ...pageMatches.filter((m) => m.score >= MIN_PAGE_SCORE).slice(0, MAX_PAGE_CHUNKS)];
   const ids = matches.map((m) => m.id);
   const { results } = await env.DB.prepare(
     `SELECT c.id AS chunk_id, c.text, s.id, s.kind, cat.name AS category, cat.freshness, s.title, s.url, s.ministry, s.department, s.body, s.updated_on, s.fetched_on

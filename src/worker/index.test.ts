@@ -112,6 +112,23 @@ describe("POST /api/ask", () => {
     expect(sources).not.toContain("page:p2");
   });
 
+  it("ページの区切りは、近似の候補選びで上位の区切りが漏れないよう多めに探し、類似度の高い順に5件まで渡す", async () => {
+    const fetch = claudeAnswers([{ type: "text", text: ["回答"] }]);
+    const exact = bindings([{ id: "faq:A-1#0", score: 0.7 }, ...Array.from({ length: 6 }, (_, i) => ({ id: `page:p${i + 1}#0`, score: 0.8 - i * 0.01 }))]);
+    // Vectorize の候補選びは近似で、少ない件数で探すと、類似度が上位の区切り（p2）を返さないことがある。
+    const vectorize = {
+      query: async (vector: number[], options: { topK: number; returnValues?: boolean; filter?: { kind?: string } }) => {
+        const result = await exact.VECTORIZE.query(vector, options);
+        return options.topK <= 5 ? { ...result, matches: result.matches.filter((m) => m.id !== "page:p2#0") } : result;
+      },
+    };
+
+    await (await ask({ question: "株を売って利益が出たら税金はどうなる？" }, [], { ...exact, VECTORIZE: vectorize })).text();
+
+    const pages = (await sentToClaude(fetch)).messages[0].content.map((c) => c.source).filter((s) => s?.startsWith("page:"));
+    expect(pages).toEqual(["page:p1", "page:p2", "page:p3", "page:p4", "page:p5"]);
+  });
+
   it("類似度の高いページの区切りが多くても、FAQ を押し出さずに渡し、関連する FAQ を返す", async () => {
     const fetch = claudeAnswers([{ type: "text", text: ["回答"] }]);
     const pageChunks = Array.from({ length: 30 }, (_, i) => ({ id: `page:p1#${i + 1}`, score: 0.95 }));

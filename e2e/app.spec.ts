@@ -33,7 +33,14 @@ test("質問を送ると、分野と回答が少しずつ表示され、表示�
   await expect(answer).not.toContainText(ANSWER[2][1]);
   await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
   await expect(answer).toContainText(ANSWER[2][1]);
-  await expect(page.getByText("この回答は生成AIが作成したもので、誤りを含む可能性があります。")).toBeVisible();
+});
+
+test("回答は、出典の公式の情報をもとに GovBot PoC が生成AIで作成したもの（加工したことと、その主体）であることを示す", async ({ page }) => {
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  await expect(page.getByText("この回答は、出典の公式の情報をもとにGovBot PoCが生成AIで作成したもので、誤りを含む可能性があります。")).toBeVisible();
 });
 
 test("引用した文の終わりに印を付け、出典カードに分野、所管、更新日を表示する。鮮度は表示せず、古い出典にだけ所管のサイトで確かめるよう添える", async ({ page }) => {
