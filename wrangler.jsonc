@@ -15,8 +15,14 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "govbot-poc", "database_id": "03866ec8-80e4-4a21-b984-5af5f12c256a", "migrations_dir": "migrations", "remote": true }
   ],
-  // ACCESS_ISSUER と ACCESS_AUD は、Cloudflare Access を設定してから書く。空のうちは管理用の API をすべて断る。
-  "vars": { "DAILY_BUDGET_JPY": 1000, "USD_JPY": 150, "SESSION_DAILY_LIMIT": 50, "ACCESS_ISSUER": "", "ACCESS_AUD": "" },
+  "vars": {
+    "DAILY_BUDGET_JPY": 1000,
+    "USD_JPY": 150,
+    "SESSION_DAILY_LIMIT": 50,
+    // Cloudflare Access のチームのドメインと、管理画面のアプリケーションの AUD タグ。
+    "ACCESS_ISSUER": "https://shrill-cloud-6471.cloudflareaccess.com",
+    "ACCESS_AUD": "dbd7f6c8a261481c818efccc4cb9de86c55f5de020d6f4082015421e86409e54"
+  },
   "durable_objects": { "bindings": [{ "name": "USAGE", "class_name": "UsageMeter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UsageMeter"] }],
   // 1分あたりの質問数。拠点ごとの概算で数える。

@@ -297,8 +297,8 @@ sequenceDiagram
 | `SESSION_TTL_SECONDS` | 7200 | セッションの有効期限 |
 | `MIN_FAQ_SCORE` | 0.50 | 回答不能とする、最も近いFAQの類似度 |
 | `MIN_PAGE_SCORE` | 0.63 | 生成AIに渡すページの区切りの類似度 |
-| `ACCESS_ISSUER` | 空 | Cloudflare Accessのチームのドメイン（`https://<チーム名>.cloudflareaccess.com`、末尾に`/`を付けない） |
-| `ACCESS_AUD` | 空 | AccessのアプリケーションのAUDタグ |
+| `ACCESS_ISSUER` | `https://shrill-cloud-6471.cloudflareaccess.com` | Cloudflare Accessのチームのドメイン（末尾に`/`を付けない） |
+| `ACCESS_AUD` | `wrangler.jsonc`を参照 | 管理画面のAccessのアプリケーションのAUDタグ |
 
 - 1分あたりの件数は`wrangler.jsonc`の`ratelimits`で設定する。
 - Turnstileのサイトキーは、ビルドのときに`VITE_TURNSTILE_SITE_KEY`で渡す。渡さないときはテスト用のキー（必ず成功する）を使う。
