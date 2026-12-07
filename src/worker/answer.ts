@@ -1,11 +1,15 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { BetaSearchResultBlockParam, BetaToolUnion } from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import type { BetaMessageStreamParams, BetaSearchResultBlockParam, BetaToolUnion, BetaUsage } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { AskEvent, SourceCard } from "../shared/ask";
 import { freshness, todayInJapan } from "./freshness";
 import type { SearchResult, Source } from "./search";
 
 export const MODEL = "claude-sonnet-5-5";
 const MAX_OUTPUT_TOKENS = 2000;
+// claude-sonnet-5-5 の料金（米ドル／100万トークン）。キャッシュの書き込みは5分のもの。
+const PRICE = { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 };
+// 要求の1文字あたりのトークン数の見込み（上限）。
+const TOKENS_PER_CHAR = 1.2;
 const LINK = /<([^,<>]+),\s*(https?:\/\/[^>\s]+)>/g;
 
 const SYSTEM = `あなたは、国や自治体の制度や手続きについて住民の質問に答える相談チャットボットです。
@@ -74,8 +78,8 @@ export function searchResults(result: SearchResult): BetaSearchResultBlockParam[
   ];
 }
 
-export async function answer(client: Anthropic, question: string, result: SearchResult, send: (event: AskEvent) => Promise<void>): Promise<void> {
-  const stream = client.beta.messages.stream({
+function request(question: string, result: SearchResult): BetaMessageStreamParams {
+  return {
     model: MODEL,
     max_tokens: MAX_OUTPUT_TOKENS,
     output_config: { effort: "low" },
@@ -84,7 +88,27 @@ export async function answer(client: Anthropic, question: string, result: Search
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     tools: TOOLS,
     messages: [{ role: "user", content: [...searchResults(result), { type: "text", text: `質問：${question}` }] }],
-  });
+  };
+}
+
+// 生成AIを呼ぶ前に、利用料の上限を見積もる。入力はすべてキャッシュの書き込みの料金で、出力は上限まで使うとみなす。
+export function maxCostUsd(question: string, result: SearchResult): number {
+  const inputTokens = JSON.stringify(request(question, result)).length * TOKENS_PER_CHAR;
+  return (inputTokens * PRICE.cacheWrite + MAX_OUTPUT_TOKENS * PRICE.output) / 1_000_000;
+}
+
+function costUsd(usage: BetaUsage): number {
+  const tokens =
+    usage.input_tokens * PRICE.input +
+    (usage.cache_creation_input_tokens ?? 0) * PRICE.cacheWrite +
+    (usage.cache_read_input_tokens ?? 0) * PRICE.cacheRead +
+    usage.output_tokens * PRICE.output;
+  return tokens / 1_000_000;
+}
+
+// 回答を生成して画面に送り、実際の利用料（米ドル）を返す。
+export async function answer(client: Anthropic, question: string, result: SearchResult, send: (event: AskEvent) => Promise<void>): Promise<number> {
+  const stream = client.beta.messages.stream(request(question, result));
 
   const cited: string[] = [];
   for await (const event of stream) {
@@ -107,6 +131,7 @@ export async function answer(client: Anthropic, question: string, result: Search
     await send({ event: "clarify", data: { question: input.question, options: input.options } });
   }
   await send({ event: "done", data: { sources: sourceCards(result, cited) } });
+  return costUsd(message.usage);
 }
 
 function sourceCards(result: SearchResult, ids: string[]): SourceCard[] {

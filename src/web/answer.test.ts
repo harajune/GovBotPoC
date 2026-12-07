@@ -39,6 +39,6 @@ describe("回答の状態", () => {
 
   it("生成AIを使えなかったときは、それまでの回答の文を表示しない", () => {
     const answer = run(text("途中まで"), { event: "fallback", data: { reason: "error" } }, done);
-    expect(answer).toMatchObject({ text: "", fallback: true });
+    expect(answer).toMatchObject({ text: "", fallback: "error" });
   });
 });

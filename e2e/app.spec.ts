@@ -4,6 +4,12 @@ import { ANSWER } from "./fixtures.ts";
 
 const QUESTION = "妊娠したらどんな手続をする？";
 
+// 画面を開き、利用規約に同意する。
+async function open(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "同意して始める" }).click();
+}
+
 async function submit(page: Page, question: string) {
   await page.getByLabel("質問", { exact: true }).fill(question);
   await page.getByRole("button", { name: "送信" }).click();
@@ -14,7 +20,7 @@ function axe(page: Page) {
 }
 
 test("質問を送ると、分野と回答が少しずつ表示され、表示し終えたことを知らせる", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   await submit(page, QUESTION);
 
   await expect(page.getByText("子育ての質問として回答しています。")).toBeVisible();
@@ -27,7 +33,7 @@ test("質問を送ると、分野と回答が少しずつ表示され、表示�
 });
 
 test("引用した文の終わりに印を付け、出典カードに分野、所管、更新日、鮮度を表示する", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   await submit(page, QUESTION);
   await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
 
@@ -45,7 +51,7 @@ test("引用した文の終わりに印を付け、出典カードに分野、�
 });
 
 test("関連する質問を3件表示し、押すとその質問で回答する", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   await submit(page, QUESTION);
 
   const related = page.getByRole("region", { name: "関連する質問" }).getByRole("button");
@@ -57,7 +63,7 @@ test("関連する質問を3件表示し、押すとその質問で回答する"
 });
 
 test("相談の範囲外の質問には、生成AIの回答ではなく窓口を案内する", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   await submit(page, "近所のおいしいラーメン屋を教えて");
 
   await expect(page.getByTestId("no-answer")).toContainText("公式の情報からお答えできませんでした");
@@ -66,7 +72,7 @@ test("相談の範囲外の質問には、生成AIの回答ではなく窓口を
 });
 
 test("生成AIが答えられないと判断したときは、窓口を案内する", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   await submit(page, "飼い犬の登録はどこでする？");
 
   await expect(page.getByTestId("no-answer")).toBeVisible();
@@ -74,7 +80,7 @@ test("生成AIが答えられないと判断したときは、窓口を案内す
 });
 
 test("生成AIで回答を作れなかったときは、関係しそうな FAQ を表示する", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   await submit(page, "エラーになる質問");
 
   const fallback = page.getByTestId("fallback");
@@ -84,7 +90,7 @@ test("生成AIで回答を作れなかったときは、関係しそうな FAQ �
 });
 
 test("検索に失敗したときは、エラーを知らせる", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   await submit(page, "検索エラーになる質問");
 
   await expect(page.getByRole("alert")).toHaveText(/回答を作成できませんでした/);
@@ -92,7 +98,7 @@ test("検索に失敗したときは、エラーを知らせる", async ({ page 
 });
 
 test("回答の Markdown の太字は表示し、HTML は表示も実行もしない", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   const title = await page.title();
   await submit(page, "HTMLを含む回答");
 
@@ -104,7 +110,7 @@ test("回答の Markdown の太字は表示し、HTML は表示も実行もし�
 });
 
 test("質問は500文字までしか入力できず、文字数を表示する", async ({ page }) => {
-  await page.goto("/");
+  await open(page);
   const input = page.getByLabel("質問", { exact: true });
   await input.fill("あ".repeat(501));
 
@@ -112,10 +118,11 @@ test("質問は500文字までしか入力できず、文字数を表示する",
   await expect(page.getByText("500/500文字")).toBeVisible();
 });
 
-test("アクセシビリティの問題がない（回答と出典の表示後も含む）", async ({ page }) => {
+test("アクセシビリティの問題がない（同意の画面、回答と出典の表示後も含む）", async ({ page }) => {
   await page.goto("/");
   expect((await axe(page)).violations).toEqual([]);
 
+  await page.getByRole("button", { name: "同意して始める" }).click();
   await submit(page, QUESTION);
   await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
   expect((await axe(page)).violations).toEqual([]);
@@ -129,10 +136,11 @@ test("画面にセキュリティヘッダを付ける", async ({ request }) => 
   expect(headers["x-content-type-options"]).toBe("nosniff");
 });
 
-test("API の応答にもセキュリティヘッダを付ける", async ({ request }) => {
-  const res = await request.post("/api/ask", { data: { question: "" } });
+test("API は自サイトの画面以外からの要求を断り、その応答にもセキュリティヘッダを付ける", async ({ request }) => {
+  const res = await request.post("/api/ask", { data: { question: "保険証をなくしました" } });
 
-  expect(res.status()).toBe(400);
+  expect(res.status()).toBe(403);
+  expect(await res.json()).toEqual({ error: "forbidden" });
   expect(res.headers()["x-content-type-options"]).toBe("nosniff");
 });
 
@@ -148,4 +156,96 @@ test("画面のパス以外の URL でも画面を返す", async ({ page }) => {
 
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("初めて使うときは利用規約への同意を求め、同意するまで質問できない。同意は次に開いたときも引き継ぐ", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "ご利用の前に" })).toBeVisible();
+  await expect(page.getByText("入力した質問は、回答を作成するため、生成AIのAPI（Anthropic社のClaude）に送られます。")).toBeVisible();
+  await expect(page.getByLabel("質問", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "同意して始める" }).click();
+  await expect(page.getByLabel("質問", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("質問", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ご利用の前に" })).toHaveCount(0);
+});
+
+test("利用規約のページで、質問を生成AIに送ることと、質問と回答を記録することを示す", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "利用規約" }).click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("利用規約");
+  await expect(page.getByText("生成AIのAPI（Anthropic社のClaude）に送られます")).toBeVisible();
+  await expect(page.getByText("質問と回答は、サービスの改善と評価のために記録し")).toBeVisible();
+});
+
+test("Turnstile で確かめられないときは、やり直し方と窓口を案内し、送り直せば確かめ直して回答する", async ({ page }) => {
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.abort());
+  await open(page);
+  await submit(page, QUESTION);
+
+  await expect(page.getByRole("alert")).toHaveText(/人による操作か確かめられませんでした/);
+  await expect(page.getByRole("link", { name: "行政相談（総務省）" })).toBeVisible();
+
+  await page.unroute("https://challenges.cloudflare.com/**");
+  await page.getByRole("button", { name: "送信" }).click();
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+  await expect(page.getByTestId("answer")).toContainText(ANSWER[0][0]);
+});
+
+test("セッションの期限が切れていたら、確かめ直してから回答する", async ({ page }) => {
+  const sessions: string[] = [];
+  page.on("response", (res) => res.url().endsWith("/api/session") && sessions.push(String(res.status())));
+  let expired = true;
+  await page.route("**/api/ask", async (route) => {
+    if (!expired) return route.fallback();
+    expired = false;
+    await route.fulfill({ status: 401, json: { error: "session" } });
+  });
+  await open(page);
+  await submit(page, "近所のおいしいラーメン屋を教えて");
+
+  await expect(page.getByTestId("no-answer")).toBeVisible();
+  expect(sessions).toEqual(["204", "204"]);
+});
+
+test("短い時間に続けて質問しすぎたときは、少し待つよう案内する", async ({ page }) => {
+  await open(page);
+  for (let i = 0; i < 5; i++) {
+    await submit(page, "近所のおいしいラーメン屋を教えて");
+    await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+  }
+
+  await submit(page, "近所のおいしいラーメン屋を教えて");
+
+  await expect(page.getByRole("alert")).toHaveText(/1分ほど待ってから/);
+});
+
+test("1日に質問できる数の上限に達したときは、窓口を案内する", async ({ page }) => {
+  await page.route("**/api/ask", (route) => route.fulfill({ status: 429, json: { error: "daily_limit" } }));
+  await open(page);
+  await submit(page, QUESTION);
+
+  await expect(page.getByRole("alert")).toHaveText(/1日に質問できる数の上限に達しました/);
+  await expect(page.getByRole("link", { name: "行政相談（総務省）" })).toBeVisible();
+});
+
+test("その日の生成AIの利用量が上限に達したときは、そのことを示し、関係しそうな FAQ を表示する", async ({ page }) => {
+  const sse = (event: string, data: object) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const faq = { id: "A-1", category: "子育て", question: "妊娠をしたときに必要な手続を教えてください。", answer: "お住まいの市区町村に妊娠の届出をしてください。", department: "" };
+  await page.route("**/api/ask", (route) =>
+    route.fulfill({
+      contentType: "text/event-stream",
+      body: [sse("meta", { category: "子育て", relatedFaqs: [faq] }), sse("fallback", { reason: "budget" }), sse("done", { sources: [] })].join(""),
+    }),
+  );
+  await open(page);
+  await submit(page, QUESTION);
+
+  const fallback = page.getByTestId("fallback");
+  await expect(fallback).toContainText("本日の生成AIの利用量が上限に達し");
+  await expect(fallback.getByText(faq.question)).toBeVisible();
+  await expect(page.getByTestId("answer")).toHaveCount(0);
 });

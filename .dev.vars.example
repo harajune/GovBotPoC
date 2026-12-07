@@ -1,2 +1,6 @@
 # 手元で動かすときは、このファイルを .dev.vars にコピーしてキーを書く（.env でもよい）。
 ANTHROPIC_API_KEY=
+# Turnstile のテスト用の秘密鍵（必ず成功する）。手元で動かすときだけ受け付ける。
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+# セッションの Cookie に署名する鍵。十分に長いランダムな文字列にする。
+SESSION_SECRET=

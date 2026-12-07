@@ -2,10 +2,12 @@
 export type Citation = { source: string; cited_text: string };
 export type Block = { type: "text"; text: string[]; citations?: Citation[] } | { type: "tool_use"; name: string; input: object };
 
-export function anthropicStreamEvents(blocks: Block[] | string[]): string[] {
+export type Usage = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
+
+export function anthropicStreamEvents(blocks: Block[] | string[], used: Partial<Usage> = {}): string[] {
   const list: Block[] = blocks.map((b) => (typeof b === "string" ? { type: "text", text: [b] } : b));
   const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
-  const usage = { input_tokens: 10, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  const usage: Usage = { input_tokens: 10, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...used };
   return [
     event("message_start", {
       message: { id: "msg_test", type: "message", role: "assistant", model: "claude-sonnet-5-5", content: [], stop_reason: null, stop_sequence: null, usage },
@@ -29,7 +31,7 @@ export function anthropicStreamEvents(blocks: Block[] | string[]): string[] {
             event("content_block_stop", { index }),
           ],
     ),
-    event("message_delta", { delta: { stop_reason: list.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 10 } }),
+    event("message_delta", { delta: { stop_reason: list.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: usage.output_tokens } }),
     event("message_stop", {}),
   ];
 }
