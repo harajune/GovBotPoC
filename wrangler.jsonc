@@ -15,7 +15,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "govbot-poc", "database_id": "03866ec8-80e4-4a21-b984-5af5f12c256a", "migrations_dir": "migrations", "remote": true }
   ],
-  "vars": { "DAILY_BUDGET_JPY": 1000, "USD_JPY": 150, "SESSION_DAILY_LIMIT": 50 },
+  // ACCESS_ISSUER と ACCESS_AUD は、Cloudflare Access を設定してから書く。空のうちは管理用の API をすべて断る。
+  "vars": { "DAILY_BUDGET_JPY": 1000, "USD_JPY": 150, "SESSION_DAILY_LIMIT": 50, "ACCESS_ISSUER": "", "ACCESS_AUD": "" },
   "durable_objects": { "bindings": [{ "name": "USAGE", "class_name": "UsageMeter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UsageMeter"] }],
   // 1分あたりの質問数。拠点ごとの概算で数える。
@@ -27,11 +28,13 @@
     // e2e テスト用。Workers AI と Vectorize は e2e/mock-cloudflare の Worker に置き換え、D1 は手元のものを使う。
     "e2e": {
       "d1_databases": [{ "binding": "DB", "database_name": "govbot-poc-e2e", "database_id": "e2e", "migrations_dir": "migrations" }],
-      // Turnstile はテスト用の秘密鍵（必ず成功する）を使う。
+      // Turnstile はテスト用の秘密鍵（必ず成功する）を使う。Cloudflare Access は e2e/mock-access.ts に置き換える。
       "vars": {
         "DAILY_BUDGET_JPY": 1000,
         "USD_JPY": 150,
         "SESSION_DAILY_LIMIT": 50,
+        "ACCESS_ISSUER": "http://127.0.0.1:8789",
+        "ACCESS_AUD": "e2e-aud",
         "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA",
         "SESSION_SECRET": "e2e-session-secret"
       },

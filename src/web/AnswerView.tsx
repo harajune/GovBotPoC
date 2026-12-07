@@ -1,3 +1,4 @@
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Freshness, RelatedFaq, SourceCard } from "../shared/ask";
 import type { Answer } from "./answer";
@@ -11,9 +12,15 @@ const FRESHNESS: Record<Freshness, string> = {
   stale: "🔴 古い情報の可能性があります",
 };
 
-type Props = { answer: Answer; question: string; onAsk: (question: string) => void };
+type Props = {
+  answer: Answer;
+  question: string;
+  onAsk: (question: string) => void;
+  // 回答で解決したかを送る。送れないときは undefined にする。
+  onFeedback?: (resolved: boolean) => Promise<void>;
+};
 
-export function AnswerView({ answer, question, onAsk }: Props) {
+export function AnswerView({ answer, question, onAsk, onFeedback }: Props) {
   return (
     <section aria-labelledby="answer-heading" className="mt-4 flex flex-col gap-6">
       <h2 id="answer-heading" className="text-std-24B-150">
@@ -38,6 +45,7 @@ export function AnswerView({ answer, question, onAsk }: Props) {
       {answer.noAnswer && <NoAnswer />}
       {answer.fallback && <Fallback reason={answer.fallback} faqs={answer.relatedFaqs} />}
       {answer.sources.length > 0 && <Sources sources={answer.sources} cited={answer.cited} />}
+      {answer.done && !answer.noAnswer && !answer.clarify && onFeedback && <Feedback onSend={onFeedback} />}
       {answer.done && !answer.noAnswer && !answer.fallback && <RelatedQuestions faqs={answer.relatedFaqs.slice(1, 4)} onAsk={onAsk} />}
     </section>
   );
@@ -78,6 +86,47 @@ function Sources({ sources, cited }: { sources: SourceCard[]; cited: string[] })
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function Feedback({ onSend }: { onSend: (resolved: boolean) => Promise<void> }) {
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+
+  async function send(resolved: boolean) {
+    if (state === "sending") return;
+    setState("sending");
+    try {
+      await onSend(resolved);
+      setState("sent");
+    } catch {
+      setState("error");
+    }
+  }
+
+  return (
+    <section aria-labelledby="feedback-heading">
+      <h3 id="feedback-heading" className="text-std-17B-170">
+        この回答で解決しましたか？
+      </h3>
+      {state !== "sent" && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button type="button" size="md" variant="outline" aria-disabled={state === "sending" || undefined} onClick={() => void send(true)}>
+            解決した
+          </Button>
+          <Button type="button" size="md" variant="outline" aria-disabled={state === "sending" || undefined} onClick={() => void send(false)}>
+            解決しなかった
+          </Button>
+        </div>
+      )}
+      <p aria-live="polite" className="mt-2 text-std-16N-170">
+        {state === "sent" && "ご回答ありがとうございました。"}
+      </p>
+      {state === "error" && (
+        <p role="alert" className="text-std-16N-170 text-error-1">
+          送れませんでした。時間をおいて、もう一度お試しください。
+        </p>
+      )}
     </section>
   );
 }

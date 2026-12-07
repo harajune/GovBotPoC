@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { QUESTION_MAX_CHARS } from "../shared/ask";
 import { TERMS_VERSION } from "../shared/terms";
 import { applyEvent, emptyAnswer, type Answer } from "./answer";
-import { ask, Refused } from "./ask";
+import { AdminPage } from "./AdminPage";
+import { ask, Refused, sendFeedback } from "./ask";
 import { AnswerView, Consultation } from "./AnswerView";
 import { Button } from "./components/Button";
 import { Textarea } from "./components/Textarea";
@@ -35,12 +36,19 @@ function failureOf(error: unknown): Failure {
 }
 
 export function App() {
+  const path = location.pathname;
   return (
     <div className="min-h-screen bg-white text-solid-gray-800">
       <header className="border-b border-solid-gray-420 px-4 py-4">
         <p className="text-std-20B-150">GovBot PoC</p>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-8">{location.pathname === "/terms" ? <TermsPage /> : <Home />}</main>
+      {path === "/admin" ? (
+        <main className="mx-auto max-w-7xl px-4 py-8">
+          <AdminPage />
+        </main>
+      ) : (
+        <main className="mx-auto max-w-3xl px-4 py-8">{path === "/terms" ? <TermsPage /> : <Home />}</main>
+      )}
       <footer className="border-t border-solid-gray-420 px-4 py-4 text-std-16N-170">
         <a href="/terms" className="text-key-900 underline">
           利用規約
@@ -103,6 +111,7 @@ function Chat() {
   const [answer, setAnswer] = useState<Answer>(emptyAnswer);
   const [status, setStatus] = useState<Status>("idle");
   const [failure, setFailure] = useState<Failure>("error");
+  const [interactionId, setInteractionId] = useState<string | null>(null);
   const turnstile = useRef<HTMLDivElement>(null);
   const session = useRef<Promise<void> | null>(null);
 
@@ -121,20 +130,28 @@ function Chat() {
     ensureSession().catch(() => {});
   }, [ensureSession]);
 
+  // セッションを得てから送る。セッションの期限が切れていたら、確かめ直して1回だけ送り直す。
+  async function withSession<T>(request: () => Promise<T>): Promise<T> {
+    await ensureSession();
+    try {
+      return await request();
+    } catch (error) {
+      if (!(error instanceof Refused && error.reason === "session")) throw error;
+      await ensureSession(true);
+      return request();
+    }
+  }
+
   async function submit(q: string) {
     if (!q.trim() || status === "answering") return;
     setQuestion(q);
     setAsked(q);
     setAnswer(emptyAnswer);
+    setInteractionId(null);
     setStatus("answering");
     const onEvent = (event: Parameters<typeof applyEvent>[1]) => setAnswer((prev) => applyEvent(prev, event));
     try {
-      await ensureSession();
-      await ask(q, onEvent).catch(async (error: unknown) => {
-        if (!(error instanceof Refused && error.reason === "session")) throw error;
-        await ensureSession(true);
-        await ask(q, onEvent);
-      });
+      setInteractionId(await withSession(() => ask(q, onEvent)));
       setStatus("done");
     } catch (error) {
       setAnswer(emptyAnswer);
@@ -180,7 +197,15 @@ function Chat() {
       </p>
       {status === "error" && <FailureMessage failure={failure} />}
 
-      {status !== "idle" && status !== "error" && <AnswerView answer={answer} question={asked} onAsk={(q) => void submit(q)} />}
+      {status !== "idle" && status !== "error" && (
+        <AnswerView
+          key={interactionId}
+          answer={answer}
+          question={asked}
+          onAsk={(q) => void submit(q)}
+          onFeedback={interactionId ? (resolved) => withSession(() => sendFeedback(interactionId, resolved)) : undefined}
+        />
+      )}
     </>
   );
 }

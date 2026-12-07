@@ -97,7 +97,8 @@ export function maxCostUsd(question: string, result: SearchResult): number {
   return (inputTokens * PRICE.cacheWrite + MAX_OUTPUT_TOKENS * PRICE.output) / 1_000_000;
 }
 
-function costUsd(usage: BetaUsage): number {
+// 実際の利用料（米ドル）。
+export function costUsd(usage: BetaUsage): number {
   const tokens =
     usage.input_tokens * PRICE.input +
     (usage.cache_creation_input_tokens ?? 0) * PRICE.cacheWrite +
@@ -106,8 +107,8 @@ function costUsd(usage: BetaUsage): number {
   return tokens / 1_000_000;
 }
 
-// 回答を生成して画面に送り、実際の利用料（米ドル）を返す。
-export async function answer(client: Anthropic, question: string, result: SearchResult, send: (event: AskEvent) => Promise<void>): Promise<number> {
+// 回答を生成して画面に送り、使ったトークン数を返す。
+export async function answer(client: Anthropic, question: string, result: SearchResult, send: (event: AskEvent) => Promise<void>): Promise<BetaUsage> {
   const stream = client.beta.messages.stream(request(question, result));
 
   const cited: string[] = [];
@@ -131,7 +132,7 @@ export async function answer(client: Anthropic, question: string, result: Search
     await send({ event: "clarify", data: { question: input.question, options: input.options } });
   }
   await send({ event: "done", data: { sources: sourceCards(result, cited) } });
-  return costUsd(message.usage);
+  return message.usage;
 }
 
 function sourceCards(result: SearchResult, ids: string[]): SourceCard[] {

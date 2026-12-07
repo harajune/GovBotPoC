@@ -1,14 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
+import type { Rejection } from "../shared/admin";
 import { todayInJapan } from "./freshness";
 
 // 精算されないまま、この時間がたった予約は数えない。
 const RESERVATION_TTL_MS = 10 * 60 * 1000;
 
-export type Rejection = "turnstile" | "rate_limit" | "daily_limit";
-
 type Reservation = { day: string; jpy: number; at: number };
 
 export type DailyUsage = { spentJpy: number; reservedJpy: number; rejected: Record<Rejection, number> };
+
+// 全体で1つの UsageMeter を返す。
+export const meterOf = (env: { USAGE: DurableObjectNamespace<UsageMeter> }) => env.USAGE.get(env.USAGE.idFromName("usage"));
 
 // 日本時間の日ごとに、セッションごとの質問数、API利用料（確定分と予約分）、拒否した件数を数える。
 // 全体で1つのインスタンスを使い、同時に多くの要求が来ても正確に数える。

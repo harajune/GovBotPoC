@@ -57,7 +57,7 @@ scripts/ingest/  取り込みと、所管の対応表（分野ごと、ドメイ
 migrations/      D1のスキーマ
 data/            取り込みで作るCSV（コミットしない）
 test/            ユニットテストとe2eテストで共有する補助
-e2e/             e2eテストと、Claude API、Workers AI、Vectorizeの代わりに応答するもの
+e2e/             e2eテストと、Claude API、Workers AI、Vectorize、Cloudflare Accessの代わりに応答するもの
 public/_headers  セキュリティヘッダ
 wrangler.jsonc
 ```
@@ -79,7 +79,8 @@ wrangler.jsonc
 | `POST /api/session` | 利用規約への同意とTurnstileを確かめ、セッションを発行する | Turnstileのトークン |
 | `POST /api/ask` | 質問に回答する（Server-Sent Events） | セッション |
 | `POST /api/feedback` | 「解決した／しなかった」を記録する | セッション |
-| `GET /api/admin/*` | 管理画面のデータを返す | Cloudflare Access |
+| `GET /api/admin/summary` | 期間の日ごとのKPI、利用料、拒否した件数、分野ごとの件数、今日の利用料を返す | Cloudflare Access |
+| `GET /api/admin/interactions` | 質問と回答の記録を、新しい順に50件ずつ返す | Cloudflare Access |
 
 ## 回答の流れ
 
@@ -139,7 +140,7 @@ sequenceDiagram
 
 | イベント | 内容 |
 |---|---|
-| `meta` | 回答ID、推定した分野、関連するFAQ（FAQ ID、分野、問い、回答の原文、担当課） |
+| `meta` | 推定した分野、関連するFAQ（FAQ ID、分野、問い、回答の原文、担当課） |
 | `text` | 回答の文（少しずつ） |
 | `citation` | 文の根拠の出典IDと引用した箇所 |
 | `clarify` | 聞き返しの内容と選択肢 |
@@ -148,6 +149,7 @@ sequenceDiagram
 | `done` | 出典カード（FAQ ID、分野、所管、担当課、URL、更新日、鮮度） |
 
 - どの場合も`done`で終わる。検索に失敗したときだけ、`error`を返して終わる。
+- 応答の`x-interaction-id`ヘッダで、記録した質問と回答のIDを返す。画面はフィードバックを送るときに使う。
 
 ### 生成AIを使わない場合
 
@@ -184,8 +186,10 @@ sequenceDiagram
 | `categories`（分野） | ID、名前、所管、鮮度の区分 |
 | `sources`（出典） | ID、種類（FAQ／ページ）、分野、タイトル、URL、所管、担当課、FAQの問いと回答の原文、更新日、更新日の根拠、取得日 |
 | `chunks`（区切り） | ID（VectorizeのIDと同じ）、出典ID、本文 |
-| `interactions`（質問と回答） | ID、セッションID、日時、モード、言語、分野、質問と回答（マスキング済み）、結果（回答、聞き返し、回答不能、上限、エラー）、引用した出典、古い出典を使ったか、トークン数、利用料、最初の文までの時間、全体の時間 |
+| `interactions`（質問と回答） | ID、セッションID、日時、分野、質問と回答（マスキング済み）、結果（回答、聞き返し、回答不能、上限、エラー）、引用した出典、古い出典を使ったか、トークン数、利用料、最初の文までの時間、全体の時間 |
 | `feedback` | 回答ID、解決したか、日時 |
+
+- モードと言語の列は、職員モードと多言語を作るときに加える。
 
 ### Vectorize
 
@@ -224,9 +228,22 @@ sequenceDiagram
 ## 管理画面
 
 - Cloudflare Accessのアプリケーションに`/admin`、`/admin/*`、`/api/admin/*`を登録し、許可したメールアドレスの管理者だけを通す（`/admin/*`は`/admin`自体を含まないため両方を登録する）。
-- Workerは`/api/admin/*`で、Accessが付けるJWT（`Cf-Access-Jwt-Assertion`ヘッダ）をAccessの公開鍵で検証し、`aud`、`iss`、有効期限を確かめる。静的アセットを持つWorkerにはAccessの認証情報（`ctx.access`）が渡らないため、`jose`で自分で検証する。
+- Workerは`/api/admin/*`で、Accessが付けるJWT（`Cf-Access-Jwt-Assertion`ヘッダ）をAccessの公開鍵（`<ACCESS_ISSUER>/cdn-cgi/access/certs`）で検証し、署名（RS256）、`aud`、`iss`、有効期限を確かめる。静的アセットを持つWorkerにはAccessの認証情報（`ctx.access`）が渡らないため、`jose`で自分で検証する。
+- `ACCESS_ISSUER`か`ACCESS_AUD`が空のときは、管理用のAPIをすべて拒否する。
 - 管理画面へのアクセスの記録はAccessのログで、APIへの要求の記録はWorkers Logs（7日保存）で確認する。
-- 集計は、D1の`interactions`と`feedback`を日本時間の日ごとにSQLで集計する。拒否した件数はDurable Objectから読む。PoCの件数なら集計用のテーブルは作らない。
+
+### 質問と回答の記録
+
+- `POST /api/ask`が画面に送ったイベントから組み立て、応答を送り終えたときに`interactions`に1件保存する。検索の失敗、回答不能、上限、Claude APIのエラーのときも保存する。
+- 質問の前に止めた要求（Origin、セッション、1分あたりの件数、長さ、1日の質問数）は保存しない。その件数はDurable Objectで数える。
+- フィードバックは、同じセッションの回答にだけ受け付け、それ以外は404を返す。送り直したら最後のものを残す。
+- 画面は、回答を表示し終えたら「解決した／しなかった」を尋ねる。回答不能と聞き返しのときは尋ねない。
+
+### 集計
+
+- 期間は日本時間の日付で指定し、31日までとする。省いたときは今日までの7日間とする。
+- D1の`interactions`と`feedback`を期間で読み、Workerで日本時間の日ごとに集計する。拒否した件数はDurable Objectから日ごとに読む。PoCの件数なら集計用のテーブルは作らない。
+- 回答した件数は、回答と聞き返しの件数とする。
 
 | KPI | 計算 |
 |---|---|
@@ -234,10 +251,12 @@ sequenceDiagram
 | 解決率 | 「解決した」の件数 ÷ フィードバックの件数 |
 | 回答不能率 | 回答不能の件数 ÷ 対話件数 |
 | 1回答あたりのコスト | API利用料の合計 ÷ 回答した件数 |
-| 回答までの時間 | 最初の文が届くまでの時間の中央値と90パーセンタイル |
+| 回答までの時間 | 最初の文が届くまでの時間の中央値と90パーセンタイル（最近傍順位法） |
 | 古い情報を参照した回答の割合 | 🔴の出典を引用した回答 ÷ 回答した件数 |
 
-- ログは、マスキング済みの質問と回答を、期間、結果、分野、フィードバック、キーワードで絞り込んで確認する。
+- 日ごとに、API利用料、入力と出力のトークン数、拒否した件数（Turnstile、1分あたりの件数、1日の質問数）も表示する。分母が0の値は「—」とする。
+- 今日の利用料は、確定した額、回答の作成中に予約している額、1日の上限、残りを表示する。
+- ログは、マスキング済みの質問と回答を、期間、結果、分野、フィードバック、キーワード（質問と回答の部分一致）で絞り込み、新しい順に50件ずつ表示する。
 - FAQ追加候補（Should）は、回答不能と「解決しなかった」の質問を分野ごとに一覧にする。
 
 ## 鮮度
@@ -254,7 +273,7 @@ sequenceDiagram
 
 ## 個人情報
 
-- ログに保存する前に、メールアドレス、電話番号、12桁の数字（マイナンバー）、郵便番号を正規表現で伏せ字にする。氏名と住所は自動では見つけにくいため、入力欄の注意で入力を防ぐ。
+- ログに保存する前に、質問と回答のメールアドレス、電話番号、12桁の数字（マイナンバー）、郵便番号を正規表現で伏せ字にする。全角の数字も対象にし、長い数字の一部は伏せない。氏名と住所は自動では見つけにくいため、入力欄の注意で入力を防ぐ。
 - IPアドレスは件数の制限にだけ使い、D1には保存しない。
 - ログはPoCの終了後に削除する。
 
@@ -278,6 +297,8 @@ sequenceDiagram
 | `SESSION_TTL_SECONDS` | 7200 | セッションの有効期限 |
 | `MIN_FAQ_SCORE` | 0.50 | 回答不能とする、最も近いFAQの類似度 |
 | `MIN_PAGE_SCORE` | 0.63 | 生成AIに渡すページの区切りの類似度 |
+| `ACCESS_ISSUER` | 空 | Cloudflare Accessのチームのドメイン（`https://<チーム名>.cloudflareaccess.com`、末尾に`/`を付けない） |
+| `ACCESS_AUD` | 空 | AccessのアプリケーションのAUDタグ |
 
 - 1分あたりの件数は`wrangler.jsonc`の`ratelimits`で設定する。
 - Turnstileのサイトキーは、ビルドのときに`VITE_TURNSTILE_SITE_KEY`で渡す。渡さないときはテスト用のキー（必ず成功する）を使う。
@@ -293,9 +314,11 @@ sequenceDiagram
   - Workers AIとVectorizeは、`wrangler.jsonc`の`e2e`環境でサービスバインディングに置き換える。D1は手元のものにテスト用のデータを入れて使う。
   - Turnstileは本物のスクリプトとsiteverifyを、テスト用のサイトキーと秘密鍵（必ず成功する）で使う（インターネットへの接続が要る）。確かめられないときの表示は、Turnstileへの通信を止めて確かめる。
   - 1日の質問数と利用料の上限に達したときの表示は、APIの応答を差し替えて確かめる。
-- Turnstileの確認に失敗したときや、ホスト名、actionが違うときは、Workerのユニットテストでsiteverifyの応答を差し替えて確かめる。
-  - 管理画面はテスト用の鍵で作ったJWTで確かめる。
+  - Cloudflare Accessは`e2e/mock-access.ts`に置き換える。公開鍵とテスト用のJWTを返し、テストはJWTをAccessと同じヘッダに付けて管理画面を開く。
+  - 管理画面のKPIは、過去の日付の固定の記録（`e2e/fixtures.sql`）で確かめ、他のテストが保存する記録と混ざらないようにする。
   - axe-coreでアクセシビリティを自動で確かめる。
+- Turnstileの確認に失敗したときや、ホスト名、actionが違うときは、Workerのユニットテストでsiteverifyの応答を差し替えて確かめる。
+- Accessの検証は、Workerのユニットテストでテスト用の鍵で作ったJWTを使い、鍵、`aud`、`iss`、有効期限が違うものを拒否することを確かめる。
 - Turnstileとストリーミングの読み上げは、スクリーンリーダーで人が確かめる。
 
 ## 費用

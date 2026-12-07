@@ -1,3 +1,5 @@
+DELETE FROM feedback;
+DELETE FROM interactions;
 DELETE FROM chunks;
 DELETE FROM sources;
 DELETE FROM categories;
@@ -16,3 +18,12 @@ INSERT INTO chunks VALUES
   ('faq:A-4#0', 'faq:A-4', '妊婦健康診査の費用は助成されますか。\n市区町村が費用の一部を助成しています。'),
   ('page:p1#0', 'page:p1', '母子健康手帳について\n届出をすると、母子健康手帳が交付されます。'),
   ('page:p2#0', 'page:p2', '妊娠・出産の支援\n妊娠から出産まで支援します。');
+-- 管理画面の KPI を確かめるための記録。ほかのテストの記録と混ざらないよう、過去の日（日本時間 2026-11-01）にする。
+INSERT INTO interactions VALUES
+  ('e2e-1', 'e2e-session', 1793491200000, '子育て', '妊娠届はどこに出しますか', 'お住まいの市区町村に出してください。', 'answered', '["faq:A-1","page:p1"]', 1, 1000, 200, 1.5, 800, 3000),
+  ('e2e-2', 'e2e-session', 1793494800000, '子育て', '母子健康手帳はいつもらえますか', '妊娠の届出をしたときに受け取れます。', 'answered', '["faq:A-3"]', 0, 2000, 400, 2.5, 1200, 4000),
+  ('e2e-3', 'e2e-session', 1793498400000, NULL, 'おいしいラーメン屋を教えて', '', 'no_answer', '[]', 0, 0, 0, 0, NULL, 100),
+  ('e2e-4', 'e2e-session', 1793502000000, '防災・災害対応', '避難所を知りたい', '聞き返し：どちらの市区町村ですか（A市／B市）', 'clarified', '[]', 0, 1500, 300, 2.0, 1000, 2500);
+INSERT INTO feedback VALUES
+  ('e2e-1', 1, 1793491500000),
+  ('e2e-2', 0, 1793495100000);

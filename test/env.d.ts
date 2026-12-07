@@ -9,5 +9,7 @@ declare namespace Cloudflare {
     DAILY_BUDGET_JPY: number;
     SESSION_DAILY_LIMIT: number;
     USD_JPY: number;
+    ACCESS_ISSUER: string;
+    ACCESS_AUD: string;
   }
 }
