@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchPages } from "./fetch.ts";
+import { fetchPages, fetchTargets } from "./fetch.ts";
 
 // 要求を記録し、routes で決めた応答を返す fetch。決めていない robots.txt は 404 にする。
 function fakeFetch(routes: Record<string, () => Response>) {
@@ -99,5 +99,23 @@ describe("fetchPages", () => {
     const pages = await fetchPages(["https://www.nta.go.jp/a.html", "https://www.nta.go.jp/b.html"], { fetch, minIntervalMs: 0 });
 
     expect(pages.map((p) => p.last_modified)).toEqual(["2025-04-01", ""]);
+  });
+});
+
+describe("fetchTargets", () => {
+  it("FAQ のリンクのうち取得の対象のものと、FAQ のリンク以外に取り込むページを、ページ内の位置を除いて重複なく取得の対象にする", () => {
+    const links = [
+      { faq_id: "A-1", label: "こちら", url: "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm#a", fetch: "yes" as const },
+      { faq_id: "A-2", label: "関係団体", url: "https://www.example.com/a.html", fetch: "no" as const },
+    ];
+    const extraPages = [
+      { url: "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm", category_id: "c09" },
+      { url: "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1120.htm", category_id: "c09" },
+    ];
+
+    expect(fetchTargets(links, extraPages)).toEqual([
+      "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm",
+      "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1120.htm",
+    ]);
   });
 });
