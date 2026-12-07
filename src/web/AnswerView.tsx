@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { RelatedFaq, SourceCard } from "../shared/ask";
 import type { Answer } from "./answer";
@@ -16,12 +16,14 @@ type Props = {
   onFeedback?: (resolved: boolean) => Promise<void>;
 };
 
+// 会話の1往復の回答。見出しは、往復の見出し（質問）の下の階層にする。
 export function AnswerView({ answer, onAsk, onFeedback }: Props) {
+  const id = useId();
   return (
-    <section aria-labelledby="answer-heading" className="mt-4 flex flex-col gap-6">
-      <h2 id="answer-heading" className="text-std-24B-150">
+    <section aria-labelledby={id} className="flex flex-col gap-6">
+      <h3 id={id} className="text-std-17B-170">
         回答
-      </h2>
+      </h3>
       {answer.category && !answer.noAnswer && !answer.fallback && <p className="text-std-16N-170">{answer.category}の質問として回答しています。</p>}
 
       {answer.text && (
@@ -49,11 +51,12 @@ export function AnswerView({ answer, onAsk, onFeedback }: Props) {
 
 // 出典を、題名と、分野・所管・更新日の2行で並べる。FAQ は押すと回答の原文を開く。
 function Sources({ sources, cited }: { sources: SourceCard[]; cited: string[] }) {
+  const id = useId();
   return (
-    <section aria-labelledby="sources-heading">
-      <h3 id="sources-heading" className="text-std-20B-150">
+    <section aria-labelledby={id}>
+      <h4 id={id} className="text-std-20B-150">
         出典
-      </h3>
+      </h4>
       <ul className="mt-2 flex flex-col gap-2">
         {sources.map((s) => {
           const label = `［${cited.indexOf(s.id) + 1}］`;
@@ -100,6 +103,7 @@ function SourceMeta({ source: s }: { source: SourceCard }) {
 
 function Feedback({ onSend }: { onSend: (resolved: boolean) => Promise<void> }) {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const id = useId();
 
   async function send(resolved: boolean) {
     if (state === "sending") return;
@@ -113,10 +117,10 @@ function Feedback({ onSend }: { onSend: (resolved: boolean) => Promise<void> }) 
   }
 
   return (
-    <section aria-labelledby="feedback-heading">
-      <h3 id="feedback-heading" className="text-std-17B-170">
+    <section aria-labelledby={id}>
+      <h4 id={id} className="text-std-17B-170">
         この回答で解決しましたか？
-      </h3>
+      </h4>
       {state !== "sent" && (
         <div className="mt-2 flex flex-wrap gap-2">
           <Button type="button" size="md" variant="outline" aria-disabled={state === "sending" || undefined} onClick={() => void send(true)}>
@@ -140,12 +144,13 @@ function Feedback({ onSend }: { onSend: (resolved: boolean) => Promise<void> }) 
 }
 
 function RelatedQuestions({ faqs, onAsk }: { faqs: RelatedFaq[]; onAsk: (question: string) => void }) {
+  const id = useId();
   if (faqs.length === 0) return null;
   return (
-    <section aria-labelledby="related-heading">
-      <h3 id="related-heading" className="text-std-20B-150">
+    <section aria-labelledby={id}>
+      <h4 id={id} className="text-std-20B-150">
         関連する質問
-      </h3>
+      </h4>
       <ul className="mt-2 flex flex-col gap-2">
         {faqs.map((f) => (
           <li key={f.id}>
@@ -160,11 +165,12 @@ function RelatedQuestions({ faqs, onAsk }: { faqs: RelatedFaq[]; onAsk: (questio
 }
 
 function Clarify({ question, options, onSelect }: { question: string; options: string[]; onSelect: (option: string) => void }) {
+  const id = useId();
   return (
-    <section aria-labelledby="clarify-heading">
-      <h3 id="clarify-heading" className="text-std-17B-170">
+    <section aria-labelledby={id}>
+      <h4 id={id} className="text-std-17B-170">
         {question}
-      </h3>
+      </h4>
       <ul className="mt-2 flex flex-wrap gap-2">
         {options.map((option) => (
           <li key={option}>

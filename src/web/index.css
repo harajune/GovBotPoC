@@ -4,3 +4,12 @@
 @theme {
   --font-sans: "Noto Sans JP Variable", "Noto Sans JP", sans-serif;
 }
+
+/* 画面の下に固定した質問の入力欄に、フォーカスした要素が隠れないようにする。余白は入力欄の高さより大きくする。 */
+html {
+  scroll-padding-bottom: 16rem;
+}
+/* 入力欄にフォーカスがある間は余白を外し、入力するたびにページがスクロールしないようにする。 */
+html:has(.question-form:focus-within) {
+  scroll-padding-bottom: 0;
+}
