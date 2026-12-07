@@ -26,6 +26,8 @@ export type SourceCard = {
   updatedOn: string | null;
   fetchedOn: string | null;
   freshness: Freshness;
+  // FAQ の回答の原文。ページは null。
+  answer: string | null;
 };
 
 export type AskEvents = {

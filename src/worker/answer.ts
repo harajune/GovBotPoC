@@ -153,6 +153,7 @@ function sourceCards(result: SearchResult, ids: string[]): SourceCard[] {
         updatedOn: s.updated_on,
         fetchedOn: s.fetched_on,
         freshness: freshness(s.updated_on, s.freshness, today),
+        answer: s.kind === "faq" ? s.body : null,
       },
     ];
   });

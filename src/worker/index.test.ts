@@ -195,8 +195,16 @@ describe("POST /api/ask", () => {
     const done = events.at(-1)!;
     expect(done.event).toBe("done");
     expect((done.data as { sources: object[] }).sources).toEqual([
-      expect.objectContaining({ id: "page:p2", kind: "page", title: "子育てのページ2", url: "https://www.cfa.go.jp/p2", category: "子育て", ministry: "こども家庭庁", freshness: "check" }),
-      expect.objectContaining({ id: "faq:A-1", kind: "faq", title: "子育ての問い1", department: "母子保健課", updatedOn: "2026-12-02", freshness: "fresh" }),
+      expect.objectContaining({ id: "page:p2", kind: "page", title: "子育てのページ2", url: "https://www.cfa.go.jp/p2", category: "子育て", ministry: "こども家庭庁", freshness: "check", answer: null }),
+      expect.objectContaining({
+        id: "faq:A-1",
+        kind: "faq",
+        title: "子育ての問い1",
+        department: "母子保健課",
+        updatedOn: "2026-12-02",
+        freshness: "fresh",
+        answer: "子育ての回答1です。\n<詳しくはこちら,https://www.cfa.go.jp/a1>",
+      }),
     ]);
   });
 

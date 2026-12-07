@@ -1,16 +1,13 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
-import type { Freshness, RelatedFaq, SourceCard } from "../shared/ask";
+import type { RelatedFaq, SourceCard } from "../shared/ask";
 import type { Answer } from "./answer";
 import { Button } from "./components/Button";
 
 const CONSULTATION_URL = "https://www.soumu.go.jp/main_sosiki/hyouka/soudan_n/index.html";
 
-const FRESHNESS: Record<Freshness, string> = {
-  fresh: "🟢 新しい情報",
-  check: "🟡 更新日を確認してください",
-  stale: "🔴 古い情報の可能性があります",
-};
+// FAQ の回答の中のリンク（<表示名,URL>）を「表示名（URL）」にする。
+const faqText = (answer: string) => answer.replace(/<([^,<>]+),\s*(https?:\/\/[^>\s]+)>/g, "$1（$2）");
 
 type Props = {
   answer: Answer;
@@ -51,42 +48,54 @@ export function AnswerView({ answer, question, onAsk, onFeedback }: Props) {
   );
 }
 
+// 出典を、題名と、分野・所管・更新日の2行で並べる。FAQ は押すと回答の原文を開く。
 function Sources({ sources, cited }: { sources: SourceCard[]; cited: string[] }) {
   return (
     <section aria-labelledby="sources-heading">
       <h3 id="sources-heading" className="text-std-20B-150">
         出典
       </h3>
-      <ul className="mt-2 flex flex-col gap-3">
-        {sources.map((s) => (
-          <li key={s.id} data-testid="source" className="rounded-8 border border-solid-gray-420 p-4 text-std-16N-170">
-            <p className="text-std-17B-170">
-              ［{cited.indexOf(s.id) + 1}］{" "}
-              {s.kind === "page" ? (
-                <a href={s.url} className="text-key-900 underline" target="_blank" rel="noreferrer">
-                  {s.title}
-                </a>
+      <ul className="mt-2 flex flex-col gap-2">
+        {sources.map((s) => {
+          const label = `［${cited.indexOf(s.id) + 1}］`;
+          return (
+            <li key={s.id} data-testid="source" className="rounded-8 border border-solid-gray-420 px-3 py-2 text-dns-16N-130">
+              {s.kind === "faq" ? (
+                <details>
+                  <summary className="cursor-pointer">
+                    <span className="text-dns-16B-130">
+                      {label} FAQ {s.id.replace(/^faq:/, "")}：{s.title}
+                    </span>
+                    <SourceMeta source={s} />
+                  </summary>
+                  <p className="mt-2 border-t border-solid-gray-420 pt-2 whitespace-pre-wrap">{faqText(s.answer ?? "")}</p>
+                </details>
               ) : (
                 <>
-                  FAQ {s.id.replace(/^faq:/, "")}：{s.title}
+                  <span className="block text-dns-16B-130">
+                    {label}{" "}
+                    <a href={s.url} className="text-key-900 underline" target="_blank" rel="noreferrer">
+                      {s.title}
+                    </a>
+                  </span>
+                  <SourceMeta source={s} />
                 </>
               )}
-            </p>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4">
-              <dt>分野</dt>
-              <dd>{s.category}</dd>
-              <dt>所管</dt>
-              <dd>{s.ministry}</dd>
-              <dt>更新日</dt>
-              <dd>{s.updatedOn ?? `不明（${s.fetchedOn}に取得）`}</dd>
-              <dt>鮮度</dt>
-              <dd>{FRESHNESS[s.freshness]}</dd>
-            </dl>
-            {s.freshness === "stale" && <p className="mt-1">最新の情報は、{s.ministry}のサイトでお確かめください。</p>}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </section>
+  );
+}
+
+// 分野、所管、更新日を1行で示す。古い出典には、所管のサイトで確かめるよう添える。
+function SourceMeta({ source: s }: { source: SourceCard }) {
+  return (
+    <span className="block text-solid-gray-600">
+      {s.category}・{s.ministry}・更新日 {s.updatedOn ?? `不明（${s.fetchedOn}に取得）`}
+      {s.freshness === "stale" && <span className="block">最新の情報は、{s.ministry}のサイトでお確かめください。</span>}
+    </span>
   );
 }
 
@@ -208,7 +217,7 @@ function Fallback({ reason, faqs }: { reason: NonNullable<Answer["fallback"]>; f
           <li key={f.id}>
             <details className="rounded-8 border border-solid-gray-420 p-4">
               <summary className="cursor-pointer text-std-17B-170">{f.question}</summary>
-              <p className="mt-2 whitespace-pre-wrap">{f.answer.replace(/<([^,<>]+),\s*(https?:\/\/[^>\s]+)>/g, "$1（$2）")}</p>
+              <p className="mt-2 whitespace-pre-wrap">{faqText(f.answer)}</p>
             </details>
           </li>
         ))}

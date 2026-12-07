@@ -32,7 +32,7 @@ test("質問を送ると、分野と回答が少しずつ表示され、表示�
   await expect(page.getByText("この回答は生成AIが作成したもので、誤りを含む可能性があります。")).toBeVisible();
 });
 
-test("引用した文の終わりに印を付け、出典カードに分野、所管、更新日、鮮度を表示する", async ({ page }) => {
+test("引用した文の終わりに印を付け、出典カードに分野、所管、更新日を表示する。鮮度は表示せず、古い出典にだけ所管のサイトで確かめるよう添える", async ({ page }) => {
   await open(page);
   await submit(page, QUESTION);
   await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
@@ -42,12 +42,35 @@ test("引用した文の終わりに印を付け、出典カードに分野、�
   const sources = page.getByTestId("source");
   await expect(sources).toHaveCount(2);
   await expect(sources.nth(0)).toContainText("［1］ FAQ A-1：妊娠をしたときに必要な手続を教えてください。");
-  await expect(sources.nth(0)).toContainText("子育て");
-  await expect(sources.nth(0)).toContainText("こども家庭庁");
-  await expect(sources.nth(0)).toContainText("2026-12-02");
-  await expect(sources.nth(0)).toContainText("🟢 新しい情報");
+  await expect(sources.nth(0)).toContainText("子育て・こども家庭庁・更新日 2026-12-02");
+  await expect(sources.nth(0)).not.toContainText("最新の情報は");
   await expect(sources.nth(1).getByRole("link", { name: "母子健康手帳について" })).toHaveAttribute("href", "https://www.cfa.go.jp/policies/boshihoken/techou");
-  await expect(sources.nth(1)).toContainText("🔴 古い情報の可能性があります");
+  await expect(sources.nth(1)).toContainText("子育て・こども家庭庁・更新日 2019-04-01");
+  await expect(sources.nth(1)).toContainText("最新の情報は、こども家庭庁のサイトでお確かめください。");
+  await expect(sources.filter({ hasText: /🟢|🟡|🔴|新しい情報|古い情報/ })).toHaveCount(0);
+});
+
+test("出典カードは、題名と分野・所管・更新日の2行（古い出典は案内を足した3行）に詰めて表示する", async ({ page }) => {
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  // 1行は 16px × 1.3。上下の余白と枠線を 24px までとする。
+  const heightOf = async (index: number) => (await page.getByTestId("source").nth(index).boundingBox())!.height;
+  expect(await heightOf(0)).toBeLessThanOrEqual(2 * 16 * 1.3 + 24);
+  expect(await heightOf(1)).toBeLessThanOrEqual(3 * 16 * 1.3 + 24);
+});
+
+test("FAQ の出典カードを押すと、FAQ の回答の原文を表示する", async ({ page }) => {
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  const faq = page.getByTestId("source").nth(0);
+  const original = faq.getByText("妊娠したら、お住まいの市区町村に妊娠の届出をしてください。");
+  await expect(original).toBeHidden();
+  await faq.getByText("FAQ A-1").click();
+  await expect(original).toBeVisible();
 });
 
 test("関連する質問を3件表示し、押すとその質問で回答する", async ({ page }) => {
