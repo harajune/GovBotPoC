@@ -10,7 +10,14 @@ export default defineConfig({
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             remoteBindings: false,
-            miniflare: { bindings: { ANTHROPIC_API_KEY: "test-key", TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
+            miniflare: {
+              bindings: {
+                ANTHROPIC_API_KEY: "test-key",
+                TURNSTILE_SECRET_KEY: "test-turnstile-secret",
+                SESSION_SECRET: "test-session-secret",
+                TEST_MIGRATIONS: await readD1Migrations("./migrations"),
+              },
+            },
           }),
         ],
         test: { name: "worker", include: ["src/**/*.test.ts"], setupFiles: ["./test/apply-migrations.ts"] },

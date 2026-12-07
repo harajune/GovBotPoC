@@ -36,7 +36,7 @@ export function AnswerView({ answer, question, onAsk }: Props) {
 
       {answer.clarify && <Clarify {...answer.clarify} onSelect={(option) => onAsk(`${question}（${option}）`)} />}
       {answer.noAnswer && <NoAnswer />}
-      {answer.fallback && <Fallback faqs={answer.relatedFaqs} />}
+      {answer.fallback && <Fallback reason={answer.fallback} faqs={answer.relatedFaqs} />}
       {answer.sources.length > 0 && <Sources sources={answer.sources} cited={answer.cited} />}
       {answer.done && !answer.noAnswer && !answer.fallback && <RelatedQuestions faqs={answer.relatedFaqs.slice(1, 4)} onAsk={onAsk} />}
     </section>
@@ -121,7 +121,7 @@ function Clarify({ question, options, onSelect }: { question: string; options: s
   );
 }
 
-function Consultation() {
+export function Consultation() {
   return (
     <ul className="mt-2 list-disc pl-6">
       <li>お住まいの市区町村の窓口</li>
@@ -144,10 +144,15 @@ function NoAnswer() {
   );
 }
 
-function Fallback({ faqs }: { faqs: RelatedFaq[] }) {
+const FALLBACK_REASON: Record<NonNullable<Answer["fallback"]>, string> = {
+  error: "回答を作成できなかったため",
+  budget: "本日の生成AIの利用量が上限に達し、回答を作成できないため",
+};
+
+function Fallback({ reason, faqs }: { reason: NonNullable<Answer["fallback"]>; faqs: RelatedFaq[] }) {
   return (
     <div data-testid="fallback" className="text-std-16N-170">
-      <p>回答を作成できなかったため、関係しそうなFAQを表示します。解決しないときは、次の窓口にご相談ください。</p>
+      <p>{FALLBACK_REASON[reason]}、関係しそうなFAQを表示します。解決しないときは、次の窓口にご相談ください。</p>
       <Consultation />
       <ul className="mt-4 flex flex-col gap-2">
         {faqs.map((f) => (

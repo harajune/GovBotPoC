@@ -47,9 +47,9 @@ describe("ask", () => {
     await expect(ask("質問", () => {})).rejects.toThrow("回答が途中で終わりました。");
   });
 
-  it("API がエラーの状態を返したら失敗する", async () => {
-    mockApi(Response.json({ error: "質問は1〜500文字で入力してください。" }, { status: 400 }));
+  it("API が断ったら、断った理由とともに失敗する", async () => {
+    mockApi(Response.json({ error: "rate_limit" }, { status: 429 }));
 
-    await expect(ask("質問", () => {})).rejects.toThrow("HTTP 400");
+    await expect(ask("質問", () => {})).rejects.toMatchObject({ reason: "rate_limit", message: "HTTP 429" });
   });
 });

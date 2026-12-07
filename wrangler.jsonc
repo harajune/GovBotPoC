@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "govbot-poc",
+  // GovBot PoC 専用のアカウント。
+  "account_id": "77a8d8a3b05db04e07ff7226b3c02e6e",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
@@ -11,12 +13,34 @@
   "ai": { "binding": "AI", "remote": true },
   "vectorize": [{ "binding": "VECTORIZE", "index_name": "govbot-sources", "remote": true }],
   "d1_databases": [
-    { "binding": "DB", "database_name": "govbot-poc", "database_id": "82bc54f4-5302-4743-8fab-40b424d90061", "migrations_dir": "migrations", "remote": true }
+    { "binding": "DB", "database_name": "govbot-poc", "database_id": "03866ec8-80e4-4a21-b984-5af5f12c256a", "migrations_dir": "migrations", "remote": true }
+  ],
+  "vars": { "DAILY_BUDGET_JPY": 1000, "USD_JPY": 150, "SESSION_DAILY_LIMIT": 50 },
+  "durable_objects": { "bindings": [{ "name": "USAGE", "class_name": "UsageMeter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UsageMeter"] }],
+  // 1分あたりの質問数。拠点ごとの概算で数える。
+  "ratelimits": [
+    { "name": "SESSION_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    { "name": "IP_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
   ],
   "env": {
     // e2e テスト用。Workers AI と Vectorize は e2e/mock-cloudflare の Worker に置き換え、D1 は手元のものを使う。
     "e2e": {
       "d1_databases": [{ "binding": "DB", "database_name": "govbot-poc-e2e", "database_id": "e2e", "migrations_dir": "migrations" }],
+      // Turnstile はテスト用の秘密鍵（必ず成功する）を使う。
+      "vars": {
+        "DAILY_BUDGET_JPY": 1000,
+        "USD_JPY": 150,
+        "SESSION_DAILY_LIMIT": 50,
+        "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA",
+        "SESSION_SECRET": "e2e-session-secret"
+      },
+      "durable_objects": { "bindings": [{ "name": "USAGE", "class_name": "UsageMeter" }] },
+      // 並べて動かすテストが、IPアドレスごとの上限で止まらないようにする。
+      "ratelimits": [
+        { "name": "SESSION_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+        { "name": "IP_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 1000, "period": 60 } }
+      ],
       "services": [
         { "binding": "AI", "service": "govbot-mock-cloudflare", "entrypoint": "MockAi" },
         { "binding": "VECTORIZE", "service": "govbot-mock-cloudflare", "entrypoint": "MockVectorize" }

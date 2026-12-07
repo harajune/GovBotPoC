@@ -8,12 +8,12 @@ export type Answer = {
   pending: number[];
   clarify: AskEvents["clarify"] | null;
   noAnswer: boolean;
-  fallback: boolean;
+  fallback: AskEvents["fallback"]["reason"] | null;
   sources: SourceCard[];
   done: boolean;
 };
 
-export const emptyAnswer: Answer = { category: null, relatedFaqs: [], text: "", cited: [], pending: [], clarify: null, noAnswer: false, fallback: false, sources: [], done: false };
+export const emptyAnswer: Answer = { category: null, relatedFaqs: [], text: "", cited: [], pending: [], clarify: null, noAnswer: false, fallback: null, sources: [], done: false };
 
 const SENTENCE_END = /[。！？]/;
 
@@ -44,7 +44,7 @@ export function applyEvent(answer: Answer, event: AskEvent): Answer {
     case "no_answer":
       return { ...answer, noAnswer: true, text: "" };
     case "fallback":
-      return { ...answer, fallback: true, text: "" };
+      return { ...answer, fallback: event.data.reason, text: "" };
     case "done": {
       const text = answer.pending.length ? insertMarkers(answer.text, answer.text.trimEnd().length, answer.pending) : answer.text;
       return { ...answer, text, pending: [], sources: event.data.sources, done: true };
