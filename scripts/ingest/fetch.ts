@@ -1,4 +1,4 @@
-// data/faq_links.csv の取得の対象（go.jp、lg.jp）のページを取得し、本文を data/pages.csv に書き出す。
+// data/faq_links.csv の取得の対象（go.jp、lg.jp）と data/extra_pages.csv のページを取得し、本文を data/pages.csv に書き出す。
 import { createHash } from "node:crypto";
 import robotsParser from "robots-parser";
 import { readCsv, writeCsv } from "./csv.ts";
@@ -19,6 +19,9 @@ export type Page = {
   text: string;
 };
 
+// FAQ のリンク以外に取り込むページと、その分野。
+export type ExtraPage = { url: string; category_id: string };
+
 export const USER_AGENT = "Mozilla/5.0 (compatible; faq-link-fetcher/0.1)";
 const MAX_REDIRECTS = 5;
 const MAX_BYTES = 50 * 1024 * 1024;
@@ -30,6 +33,10 @@ type Options = {
   timeoutMs?: number;
   onPage?: (page: Page, done: number) => void;
 };
+
+export function fetchTargets(links: FaqLink[], extraPages: ExtraPage[]): string[] {
+  return [...new Set([...links.filter((l) => l.fetch === "yes").map((l) => l.url), ...extraPages.map((p) => p.url)].map(normalizeUrl))];
+}
 
 export function pageId(url: string): string {
   return `page:${createHash("sha256").update(url).digest("hex").slice(0, 12)}`;
@@ -160,8 +167,7 @@ class HostGate {
 
 if (import.meta.main) {
   const [dataDir = "data"] = process.argv.slice(2);
-  const links = readCsv<FaqLink>(`${dataDir}/faq_links.csv`);
-  const urls = [...new Set(links.filter((l) => l.fetch === "yes").map((l) => normalizeUrl(l.url)))];
+  const urls = fetchTargets(readCsv<FaqLink>(`${dataDir}/faq_links.csv`), readCsv<ExtraPage>(`${dataDir}/extra_pages.csv`));
   const started = Date.now();
   const pages = await fetchPages(urls, {
     onPage: (page, done) => {

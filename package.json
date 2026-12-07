@@ -12,6 +12,7 @@
     "test:e2e": "CLOUDFLARE_ENV=e2e vite build && playwright test",
     "deploy": "VITE_TURNSTILE_SITE_KEY=0x4AAAAAAGjtclhB-Qn130wk vite build && wrangler deploy",
     "ingest:faq": "node scripts/ingest/faq.ts",
+    "ingest:taxanswer": "node scripts/ingest/taxanswer.ts",
     "ingest:fetch": "node scripts/ingest/fetch.ts",
     "ingest:build": "node scripts/ingest/build.ts",
     "ingest:load": "node scripts/ingest/load.ts"

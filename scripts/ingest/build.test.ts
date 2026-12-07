@@ -31,6 +31,7 @@ const domains = [
   { domain: "mhlw.go.jp", ministry: "厚生労働省" },
   { domain: "cfa.go.jp", ministry: "こども家庭庁" },
   { domain: "kaigokensaku.mhlw.go.jp", ministry: "介護サービス情報公表システム" },
+  { domain: "nta.go.jp", ministry: "国税庁" },
 ];
 
 describe("chunkText", () => {
@@ -99,23 +100,30 @@ describe("buildSources", () => {
   ];
 
   it("FAQ は1問を1つの出典にし、区切りの本文ではリンクを表示名だけにする", () => {
-    const { sources, chunks } = buildSources([faq("A-1", "c07", "詳しくは<こちらのページ,https://www.cfa.go.jp/a>をご覧ください。")], [], [], domains);
+    const { sources, chunks } = buildSources([faq("A-1", "c07", "詳しくは<こちらのページ,https://www.cfa.go.jp/a>をご覧ください。")], [], [], [], domains);
     expect(sources[0]).toMatchObject({ id: "faq:A-1", kind: "faq", category_id: "c07", body: "詳しくは<こちらのページ,https://www.cfa.go.jp/a>をご覧ください。", updated_on: "2026-12-02" });
     expect(chunks).toEqual([{ id: "faq:A-1#0", source_id: "faq:A-1", kind: "faq", category_id: "c07", text: "問いA-1\n詳しくはこちらのページをご覧ください。" }]);
   });
 
   it("ページの分野はリンクしている FAQ に最も多い分野にし、所管はドメインで決める", () => {
-    const { sources } = buildSources([faq("A-1", "c07"), faq("C-1", "c08"), faq("C-2", "c08")], links, [page(url)], domains);
+    const { sources } = buildSources([faq("A-1", "c07"), faq("C-1", "c08"), faq("C-2", "c08")], links, [], [page(url)], domains);
     expect(sources.find((s) => s.kind === "page")).toMatchObject({ category_id: "c08", ministry: "厚生労働省", url, fetched_on: "2026-12-07" });
   });
 
   it("題名のない PDF は、リンクの表示名のうち最も長いものを題名にする", () => {
-    const { sources } = buildSources([faq("A-1", "c07"), faq("C-1", "c08"), faq("C-2", "c08")], links, [page(url, { title: "", content_type: "pdf" })], domains);
+    const { sources } = buildSources([faq("A-1", "c07"), faq("C-1", "c08"), faq("C-2", "c08")], links, [], [page(url, { title: "", content_type: "pdf" })], domains);
     expect(sources.find((s) => s.kind === "page")?.title).toBe("医療保険のページ");
   });
 
   it("取得できなかったページと、本文がほとんどないページは入れない", () => {
-    const { sources } = buildSources([faq("A-1", "c07")], links, [page(url, { status: "http_403" }), page(`${url}?b`, { text: "## 見出し\n短い" })], domains);
+    const { sources } = buildSources([faq("A-1", "c07")], links, [], [page(url, { status: "http_403" }), page(`${url}?b`, { text: "## 見出し\n短い" })], domains);
     expect(sources.filter((s) => s.kind === "page")).toEqual([]);
+  });
+
+  it("FAQ からリンクされていないページも、FAQ のリンク以外に取り込むページの一覧にあれば、一覧に書いた分野の出典にする", () => {
+    const taxAnswer = "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm";
+    const { sources, chunks } = buildSources([faq("A-1", "c07")], [], [{ url: taxAnswer, category_id: "c09" }], [page(taxAnswer, { title: "No.1199 基礎控除｜国税庁" })], domains);
+    expect(sources.find((s) => s.kind === "page")).toMatchObject({ category_id: "c09", ministry: "国税庁", title: "No.1199 基礎控除｜国税庁", url: taxAnswer });
+    expect(chunks.filter((c) => c.kind === "page").map((c) => c.category_id)).toEqual(["c09"]);
   });
 });

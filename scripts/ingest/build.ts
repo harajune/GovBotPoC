@@ -2,7 +2,7 @@
 import { readCsv, writeCsv } from "./csv.ts";
 import { isoDateInJapan } from "./extract.ts";
 import { FAQ_UPDATED_ON, LINK, normalizeUrl, type Faq, type FaqLink } from "./faq.ts";
-import type { Page } from "./fetch.ts";
+import type { ExtraPage, Page } from "./fetch.ts";
 
 export type Source = {
   id: string;
@@ -24,7 +24,7 @@ export type Domain = { domain: string; ministry: string };
 export const CHUNK_MAX_CHARS = 500;
 const MIN_PAGE_CHARS = 30;
 
-export function buildSources(faqs: Faq[], links: FaqLink[], pages: Page[], domains: Domain[]): { sources: Source[]; chunks: Chunk[] } {
+export function buildSources(faqs: Faq[], links: FaqLink[], extraPages: ExtraPage[], pages: Page[], domains: Domain[]): { sources: Source[]; chunks: Chunk[] } {
   const sources: Source[] = [];
   const chunks: Chunk[] = [];
   const add = (source: Source, texts: string[]) => {
@@ -41,6 +41,7 @@ export function buildSources(faqs: Faq[], links: FaqLink[], pages: Page[], domai
 
   const categoryOf = new Map(faqs.map((f) => [f.id, f.category_id]));
   const linksByUrl = Map.groupBy(links, (l) => normalizeUrl(l.url));
+  const extraByUrl = Map.groupBy(extraPages, (p) => normalizeUrl(p.url));
   for (const page of pages) {
     if (page.status !== "ok") continue;
     const pageLinks = linksByUrl.get(page.url) ?? [];
@@ -51,7 +52,8 @@ export function buildSources(faqs: Faq[], links: FaqLink[], pages: Page[], domai
       {
         id: page.id,
         kind: "page",
-        category_id: mostCommon(pageLinks.map((l) => categoryOf.get(l.faq_id)!)),
+        // ページの分野は、リンクしている FAQ と、FAQ のリンク以外に取り込むページの一覧に書いた分野のうち、最も多いもの。
+        category_id: mostCommon([...pageLinks.map((l) => categoryOf.get(l.faq_id)!), ...(extraByUrl.get(page.url) ?? []).map((p) => p.category_id)]),
         title,
         url: page.final_url,
         ministry: ministryOf(new URL(page.final_url).hostname, domains),
@@ -139,7 +141,13 @@ function mostCommon(values: string[]): string {
 if (import.meta.main) {
   const [dataDir = "data"] = process.argv.slice(2);
   const domains = readCsv<Domain>(new URL("./domains.csv", import.meta.url).pathname);
-  const { sources, chunks } = buildSources(readCsv<Faq>(`${dataDir}/faqs.csv`), readCsv<FaqLink>(`${dataDir}/faq_links.csv`), readCsv<Page>(`${dataDir}/pages.csv`), domains);
+  const { sources, chunks } = buildSources(
+    readCsv<Faq>(`${dataDir}/faqs.csv`),
+    readCsv<FaqLink>(`${dataDir}/faq_links.csv`),
+    readCsv<ExtraPage>(`${dataDir}/extra_pages.csv`),
+    readCsv<Page>(`${dataDir}/pages.csv`),
+    domains,
+  );
   const unmapped = [...new Set(sources.filter((s) => s.kind === "page" && !s.ministry).map((s) => new URL(s.url).hostname))];
   if (unmapped.length) throw new Error(`domains.csv にないホストがあります：${unmapped.join(", ")}`);
   writeCsv<Source>(`${dataDir}/sources.csv`, ["id", "kind", "category_id", "title", "url", "ministry", "department", "body", "updated_on", "updated_source", "fetched_on"], sources);
