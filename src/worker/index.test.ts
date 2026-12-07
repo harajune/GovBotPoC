@@ -151,6 +151,74 @@ describe("POST /api/ask", () => {
     expect(content.at(-1)?.text).toContain("妊娠したらどんな手続をする？");
   });
 
+  it("会話の履歴を、質問と回答の往復として、検索結果と今の質問より前に Claude に渡す", async () => {
+    const fetch = claudeAnswers([{ type: "text", text: ["回答"] }]);
+    const history = [
+      { question: "妊娠したらどんな手続をする？", answer: "妊娠の届出をしてください。" },
+      { question: "それはどこに出すの？", answer: "市区町村に出してください。" },
+    ];
+
+    await (await ask({ question: "必要なものは？", history })).text();
+
+    const messages = (await sentToClaude(fetch)).messages as unknown as { role: string; content: string | { type: string; text?: string }[] }[];
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+    expect(messages[0].content).toContain("妊娠したらどんな手続をする？");
+    expect(messages[1].content).toBe("妊娠の届出をしてください。");
+    expect(messages[2].content).toContain("それはどこに出すの？");
+    expect(messages[3].content).toBe("市区町村に出してください。");
+    const last = messages[4].content as { type: string; text?: string }[];
+    expect(last.some((c) => c.type === "search_result")).toBe(true);
+    expect(last.at(-1)?.text).toContain("必要なものは？");
+  });
+
+  describe("会話があるときの検索", () => {
+    // 児童手当の FAQ（A-1）、パスポートの FAQ（M-1）、どの話題にも近い一般的な FAQ（A-2）を、話題ごとの向きのベクトルで表す。
+    const FAQS: Record<string, number[]> = { "faq:A-1#0": [1, 0, 0], "faq:M-1#0": [0, 1, 0], "faq:A-2#0": [0, 0, 1] };
+    const TOPICS: Record<string, number[]> = { 児童手当: [1, 0, 0], パスポート: [0, 1, 0] };
+    // 話題を言わない続きの質問。それだけで探すと、一般的な FAQ が最も近い。
+    const VAGUE = [0.6, 0, 0.8];
+    // 文の埋め込みを、行ごとの話題のベクトルの平均とする。
+    const embed = (text: string) => {
+      const lines = text.split("\n").map((line) => Object.entries(TOPICS).find(([topic]) => line.includes(topic))?.[1] ?? VAGUE);
+      return lines[0].map((_, i) => lines.reduce((sum, v) => sum + v[i], 0) / lines.length);
+    };
+    const cosine = (a: number[], b: number[]) => a.reduce((sum, x, i) => sum + x * b[i], 0) / (Math.hypot(...a) * Math.hypot(...b));
+    const semantic = bindings([], {
+      AI: { run: async (_: string, { text }: { text: string[] }) => ({ data: text.map(embed) }) },
+      VECTORIZE: {
+        query: async (vector: number[], { topK, filter }: { topK: number; filter?: { kind?: string } }) => {
+          const matches = Object.entries(FAQS)
+            .filter(([id]) => !filter?.kind || id.startsWith(`${filter.kind}:`))
+            .map(([id, v]) => ({ id, score: cosine(vector, v) }))
+            .toSorted((a, b) => b.score - a.score)
+            .slice(0, topK);
+          return { count: matches.length, matches };
+        },
+      },
+    });
+    const firstFaq = async (body: object) => {
+      const [meta] = await eventsOf(await ask(body, [], semantic));
+      return (meta.data as { relatedFaqs: { id: string }[] }).relatedFaqs[0].id;
+    };
+    const turn = (question: string) => ({ question, answer: "回答です。" });
+
+    beforeEach(() => {
+      claudeAnswers([{ type: "text", text: ["回答"] }]);
+    });
+
+    it("話題を言わない続きの質問は、会話の話題の FAQ を最も近いものとして探す", async () => {
+      expect(await firstFaq({ question: "いつまでに申請すればいい？" })).toBe("A-2");
+
+      expect(await firstFaq({ question: "いつまでに申請すればいい？", history: [turn("児童手当の申請方法は？")] })).toBe("A-1");
+    });
+
+    it("同じ話題の会話が続いた後でも、話題を変えた質問は、今の質問の話題の FAQ を最も近いものとして探す", async () => {
+      const history = [turn("児童手当の申請方法は？"), turn("いつまでに申請すればいい？"), turn("金額はいくら？")];
+
+      expect(await firstFaq({ question: "パスポートを更新したい", history })).toBe("M-1");
+    });
+  });
+
   it("分野を FAQ の類似度で重みづけした多数決で決め、関連する FAQ を類似度の順に10件まで返す", async () => {
     claudeAnswers([{ type: "text", text: ["回答"] }]);
     const matches = [{ id: "faq:M-1#0", score: 0.95 }, ...manyMatches];
@@ -282,6 +350,33 @@ describe("POST /api/ask", () => {
     claudeAnswers([{ type: "text", text: ["回答"] }]);
 
     const res = await ask({ question: "あ".repeat(500) });
+
+    expect(res.status).toBe(200);
+  });
+
+  const turn = { question: "妊娠したらどんな手続をする？", answer: "妊娠の届出をしてください。" };
+
+  it.each([
+    ["6往復の会話", Array(6).fill(turn)],
+    ["501文字の質問がある会話", [{ ...turn, question: "あ".repeat(501) }]],
+    ["2,001文字の回答がある会話", [{ ...turn, answer: "あ".repeat(2001) }]],
+    ["空白だけの回答がある会話", [{ ...turn, answer: "  " }]],
+    ["回答のない往復がある会話", [{ question: turn.question }]],
+    ["配列でない会話", "妊娠したらどんな手続をする？"],
+  ])("%sは 400 を返し、Claude を呼ばない", async (_, history) => {
+    const fetch = claudeAnswers([{ type: "text", text: ["回答"] }]);
+
+    const res = await ask({ question: "それはどこに出すの？", history });
+
+    expect(res.status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("質問が500文字、回答が2,000文字の5往復の会話は受け付ける", async () => {
+    claudeAnswers([{ type: "text", text: ["回答"] }]);
+    const history = Array(5).fill({ question: "あ".repeat(500), answer: "い".repeat(2000) });
+
+    const res = await ask({ question: "それはどこに出すの？", history });
 
     expect(res.status).toBe(200);
   });

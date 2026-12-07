@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { QUESTION_MAX_CHARS } from "../shared/ask";
+import { QUESTION_MAX_CHARS, type AskEvent, type Turn } from "../shared/ask";
 import { TERMS_VERSION } from "../shared/terms";
-import { applyEvent, emptyAnswer, type Answer } from "./answer";
+import { addTurn, applyEvent, emptyAnswer, type Answer } from "./answer";
 import { AdminPage } from "./AdminPage";
 import { ask, Refused, sendFeedback } from "./ask";
 import { AnswerView, Consultation } from "./AnswerView";
@@ -108,6 +108,8 @@ function Consent({ onAccept }: { onAccept: () => void }) {
 function Chat() {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<Answer>(emptyAnswer);
+  // 回答した直近の往復。ページを開いている間だけ持つ。
+  const [history, setHistory] = useState<Turn[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [failure, setFailure] = useState<Failure>("error");
   const [interactionId, setInteractionId] = useState<string | null>(null);
@@ -147,9 +149,14 @@ function Chat() {
     setAnswer(emptyAnswer);
     setInteractionId(null);
     setStatus("answering");
-    const onEvent = (event: Parameters<typeof applyEvent>[1]) => setAnswer((prev) => applyEvent(prev, event));
+    let current = emptyAnswer;
+    const onEvent = (event: AskEvent) => {
+      current = applyEvent(current, event);
+      setAnswer(current);
+    };
     try {
-      setInteractionId(await withSession(() => ask(q, onEvent)));
+      setInteractionId(await withSession(() => ask({ question: q, history }, onEvent)));
+      setHistory(addTurn(history, q, current));
       setStatus("done");
     } catch (error) {
       setAnswer(emptyAnswer);

@@ -16,7 +16,7 @@ describe("ask", () => {
     mockApi(sseResponse([sse("meta", { category: "子育て", relatedFaqs: [] }), sse("text", { text: "結論です。" }), sse("done", { sources: [] })]));
     const events: AskEvent[] = [];
 
-    await ask("質問", (e) => events.push(e));
+    await ask({ question: "質問" }, (e) => events.push(e));
 
     expect(events).toEqual([
       { event: "meta", data: { category: "子育て", relatedFaqs: [] } },
@@ -28,35 +28,36 @@ describe("ask", () => {
   it("記録した質問と回答の ID を返す", async () => {
     mockApi(sseResponse([sse("done", { sources: [] })], { headers: { "content-type": "text/event-stream", "x-interaction-id": "i-1" } }));
 
-    expect(await ask("質問", () => {})).toBe("i-1");
+    expect(await ask({ question: "質問" }, () => {})).toBe("i-1");
   });
 
-  it("質問を /api/ask に送る", async () => {
+  it("質問と会話の履歴を /api/ask に送る", async () => {
     const fetch = mockApi(sseResponse([sse("done", { sources: [] })]));
+    const request = { question: "それはどこに出すの？", history: [{ question: "妊娠したらどんな手続をする？", answer: "妊娠の届出をしてください。" }] };
 
-    await ask("保険証をなくしました", () => {});
+    await ask(request, () => {});
 
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/ask");
-    expect(JSON.parse(init.body as string)).toEqual({ question: "保険証をなくしました" });
+    expect(JSON.parse(init.body as string)).toEqual(request);
   });
 
   it("error を受け取ったら、そのメッセージで失敗する", async () => {
     mockApi(sseResponse([sse("text", { text: "途中" }), sse("error", { message: "回答を作成できませんでした。" })]));
 
-    await expect(ask("質問", () => {})).rejects.toThrow("回答を作成できませんでした。");
+    await expect(ask({ question: "質問" }, () => {})).rejects.toThrow("回答を作成できませんでした。");
   });
 
   it("done が届く前に終わったら失敗する", async () => {
     mockApi(sseResponse([sse("text", { text: "途中" })]));
 
-    await expect(ask("質問", () => {})).rejects.toThrow("回答が途中で終わりました。");
+    await expect(ask({ question: "質問" }, () => {})).rejects.toThrow("回答が途中で終わりました。");
   });
 
   it("API が断ったら、断った理由とともに失敗する", async () => {
     mockApi(Response.json({ error: "rate_limit" }, { status: 429 }));
 
-    await expect(ask("質問", () => {})).rejects.toMatchObject({ reason: "rate_limit", message: "HTTP 429" });
+    await expect(ask({ question: "質問" }, () => {})).rejects.toMatchObject({ reason: "rate_limit", message: "HTTP 429" });
   });
 });
 

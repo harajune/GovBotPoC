@@ -98,6 +98,16 @@ test("聞き返しの選択肢を押すと、元の質問を付けずに選ん�
   await expect(page.getByRole("region", { name: CLARIFY.question })).toHaveCount(0);
 });
 
+test("続けて質問すると、前の質問を踏まえて回答する", async ({ page }) => {
+  await open(page);
+  await submit(page, QUESTION);
+  await expect(page.getByRole("status")).toHaveText("回答を表示しました。");
+
+  await submit(page, "それはどこに出すの？");
+
+  await expect(page.getByTestId("answer")).toContainText(`${QUESTION}」に続けて答えます。`);
+});
+
 test("相談の範囲外の質問には、生成AIの回答ではなく窓口を案内する", async ({ page }) => {
   await open(page);
   await submit(page, "近所のおいしいラーメン屋を教えて");

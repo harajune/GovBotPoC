@@ -1,4 +1,4 @@
-import type { AskEvent, AskEvents, RelatedFaq, SourceCard } from "../shared/ask";
+import { HISTORY_ANSWER_MAX_CHARS, HISTORY_MAX_TURNS, type AskEvent, type AskEvents, type RelatedFaq, type SourceCard, type Turn } from "../shared/ask";
 
 export type Answer = {
   category: string | null;
@@ -52,6 +52,14 @@ export function applyEvent(answer: Answer, event: AskEvent): Answer {
     default:
       return answer;
   }
+}
+
+// 回答した往復を会話の履歴に足し、直近の往復だけを返す。回答の文は引用の印を除き、長すぎる分を切る。
+// 聞き返しと、回答の文がない往復（回答不能など）は足さない。
+export function addTurn(history: Turn[], question: string, answer: Answer): Turn[] {
+  const text = answer.clarify ? "" : answer.text.replace(/［\d+］/g, "").trim();
+  if (!text) return history;
+  return [...history, { question, answer: text.slice(0, HISTORY_ANSWER_MAX_CHARS) }].slice(-HISTORY_MAX_TURNS);
 }
 
 // from 以降で最初の文の終わり（句点の後ろ、または改行の前）の位置を返す。

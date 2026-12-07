@@ -3,7 +3,17 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import type { BetaUsage } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { INTERACTION_ID_HEADER, QUESTION_MAX_CHARS, type ApiError, type AskEvent, type AskRequest, type FeedbackRequest } from "../shared/ask";
+import {
+  HISTORY_ANSWER_MAX_CHARS,
+  HISTORY_MAX_TURNS,
+  INTERACTION_ID_HEADER,
+  QUESTION_MAX_CHARS,
+  type ApiError,
+  type AskEvent,
+  type AskRequest,
+  type FeedbackRequest,
+  type Turn,
+} from "../shared/ask";
 import { answer, costUsd, maxCostUsd } from "./answer";
 import { InteractionRecord, saveFeedback } from "./interactions";
 import { admin } from "./admin";
@@ -30,6 +40,16 @@ type Bindings = SearchBindings &
 const app = new Hono<{ Bindings: Bindings }>();
 
 const failure = (error: ApiError) => ({ error });
+
+const isText = (value: unknown, maxChars: number): value is string => typeof value === "string" && value.trim() !== "" && value.length <= maxChars;
+
+// 会話の履歴を確かめる。省いたときは空とし、往復数や長さが上限を超えるか、空の質問や回答があれば null を返す。
+function historyOf(value: unknown): Turn[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > HISTORY_MAX_TURNS) return null;
+  const turns = value.map((turn: Partial<Turn> | null) => ({ question: turn?.question, answer: turn?.answer }));
+  return turns.every((turn) => isText(turn.question, QUESTION_MAX_CHARS) && isText(turn.answer, HISTORY_ANSWER_MAX_CHARS)) ? (turns as Turn[]) : null;
+}
 
 app.use("/api/*", secureHeaders());
 
@@ -64,7 +84,8 @@ app.post("/api/ask", async (c) => {
 
   const body = await c.req.json<Partial<AskRequest>>().catch(() => ({}) as Partial<AskRequest>);
   const question = typeof body.question === "string" ? body.question.trim() : "";
-  if (!question || question.length > QUESTION_MAX_CHARS) return c.json(failure("invalid"), 400);
+  const history = historyOf(body.history);
+  if (!question || question.length > QUESTION_MAX_CHARS || !history) return c.json(failure("invalid"), 400);
 
   const meter = meterOf(c.env);
   if (!(await meter.countQuestion(sessionId, c.env.SESSION_DAILY_LIMIT))) return c.json(failure("daily_limit"), 429);
@@ -82,7 +103,7 @@ app.post("/api/ask", async (c) => {
     try {
       let result;
       try {
-        result = await search(c.env, question);
+        result = await search(c.env, question, history.map((turn) => turn.question));
       } catch (error) {
         console.error("search failed", error);
         await send({ event: "error", data: { message: "回答を作成できませんでした。" } });
@@ -96,7 +117,7 @@ app.post("/api/ask", async (c) => {
 
       await send({ event: "meta", data: { category: result.category, relatedFaqs: result.relatedFaqs } });
 
-      const reservedJpy = maxCostUsd(question, result) * c.env.USD_JPY;
+      const reservedJpy = maxCostUsd(question, history, result) * c.env.USD_JPY;
       const reservation = await meter.reserve(reservedJpy, c.env.DAILY_BUDGET_JPY);
       if (!reservation) {
         await send({ event: "fallback", data: { reason: "budget" } });
@@ -107,7 +128,7 @@ app.post("/api/ask", async (c) => {
       // 生成AIがエラーを返したときは、予約した額を使ったとみなす。
       let spentJpy = reservedJpy;
       try {
-        used = await answer(client, question, result, send);
+        used = await answer(client, question, history, result, send);
         spentJpy = costUsd(used) * c.env.USD_JPY;
       } catch (error) {
         console.error("answer failed", error);
