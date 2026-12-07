@@ -45,6 +45,7 @@ flowchart LR
 
 - 画面とAPIは1つのWorkerで配信する。`/api/*`だけをWorkerのコードで処理し（`run_worker_first`）、それ以外は静的アセットとして返す。
 - ドメインは1つのカスタムドメインにし、管理画面はパス（`/admin`）で分ける。
+- CloudflareはGovBot PoC専用のアカウントを使い、他の利用と分ける。アカウントIDは`wrangler.jsonc`に書き、別のアカウントに作らないようにする。
 - Cloudflareは月5ドルのWorkers Paidプランを使う。無料プランでは、Vectorizeに保存できるのが500万次元（1,024次元で約4,900件）までで、索引（約1万7千件）が入らない。また、1回の要求のCPU時間が10ミリ秒までに制限される。
 - リポジトリはpnpmの1パッケージとし、画面とWorkerは`@cloudflare/vite-plugin`でまとめてビルドする。
 
