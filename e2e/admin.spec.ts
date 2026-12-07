@@ -32,8 +32,7 @@ test("Cloudflare Access のトークンがなければ、管理画面のデー�
 test("期間を選ぶと、日ごとの KPI と利用料、分野ごとの件数を表示する", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin");
-  await expect(page.getByRole("heading", { name: /^今日（\d{4}-\d{2}-\d{2}）の生成AIの利用料$/ })).toBeVisible();
-  await expect(page.getByText("1,000円")).toBeVisible();
+  await expect(page.getByRole("region", { name: /^今日（\d{4}-\d{2}-\d{2}）の生成AIの利用料$/ })).toContainText("1日の上限1,000円");
 
   await showPeriod(page, "2026-11-01", "2026-11-02");
 

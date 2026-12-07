@@ -323,6 +323,14 @@ sequenceDiagram
 - Accessの検証は、Workerのユニットテストでテスト用の鍵で作ったJWTを使い、鍵、`aud`、`iss`、有効期限が違うものを拒否することを確かめる。
 - Turnstileとストリーミングの読み上げは、スクリーンリーダーで人が確かめる。
 
+## CI/CD
+
+- GitHub Actions（`.github/workflows/ci.yml`）で、PRとmainへのpushのたびに、型、ユニットテスト（カバレッジ付き）、本番のビルド（`wrangler deploy --dry-run`）、e2eテストを確かめる。これらはCloudflareにつながず、シークレットも使わない。
+- mainへのpushでは、すべて通ったあとにD1のマイグレーションを適用し、`pnpm run deploy`で本番にデプロイする。mainの実行は順に行い、デプロイを重ねない。
+- デプロイには、リポジトリのシークレット`CLOUDFLARE_API_TOKEN`を使う。GovBot PoCのアカウントに限り、Workersの編集とD1の編集の権限を持たせる。
+- マイグレーションはデプロイの前に適用されるため、前の版のコードでも動く変更（表や列を足す）に限る。
+- NodeとpnpmのバージョンはCIと手元で同じにする（`.node-version`、`package.json`の`packageManager`）。
+
 ## 費用
 
 | 項目 | 金額 |
