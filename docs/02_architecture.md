@@ -53,6 +53,8 @@ src/web/         画面
 src/worker/      API
 src/shared/      画面とAPIで共有する型と設定
 scripts/ingest/  取り込み
+test/            ユニットテストとe2eテストで共有する補助
+e2e/             e2eテストと、Claude APIの代わりに応答するサーバー
 public/_headers  セキュリティヘッダ
 wrangler.jsonc
 ```

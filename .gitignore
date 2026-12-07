@@ -12,3 +12,7 @@ node_modules/
 !.env.example
 
 coverage/
+
+dist/
+test-results/
+playwright-report/

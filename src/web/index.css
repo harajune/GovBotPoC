@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "@digital-go-jp/tailwind-theme-plugin/v4";
+
+@theme {
+  --font-sans: "Noto Sans JP Variable", "Noto Sans JP", sans-serif;
+}
