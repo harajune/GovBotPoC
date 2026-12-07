@@ -1,0 +1,9 @@
+{
+  "model": "claude-opus-5-5",
+  "fastMode": true,
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "xhigh"
+    }
+  }
+}
