@@ -1,0 +1,2 @@
+# 手元で動かすときは、このファイルを .dev.vars にコピーしてキーを書く（.env でもよい）。
+ANTHROPIC_API_KEY=
