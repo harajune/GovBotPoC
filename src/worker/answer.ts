@@ -34,14 +34,19 @@ const SYSTEM = `あなたは、国や自治体の制度や手続きについて�
 const TOOLS: BetaToolUnion[] = [
   {
     name: "ask_clarification",
-    description: "質問があいまいで回答を1つに絞れないときに、利用者に選択肢で聞き返す。選択肢は2〜4個で、それぞれ利用者がそのまま選べる短い文にする。",
+    description: "質問があいまいで回答を1つに絞れないときに、利用者に選択肢で聞き返す。選ばれた選択肢は、元の質問を付けずに、そのまま次の質問として送られる。",
     strict: true,
     eager_input_streaming: true,
     input_schema: {
       type: "object",
       properties: {
         question: { type: "string", description: "利用者に確かめたいこと" },
-        options: { type: "array", items: { type: "string" }, description: "選択肢（2〜4個）" },
+        options: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "選択肢（2〜4個）。それぞれ検索結果で答えられる内容にし、元の質問の内容を含めた、それだけで意味が通じる短い質問の文にする（例：「国民健康保険の資格確認書をなくしたときは、どうすればいい？」）。「その他」「どれでもない」のような、それだけでは質問にならない選択肢は作らない。",
+        },
       },
       required: ["question", "options"],
       additionalProperties: false,

@@ -1,8 +1,8 @@
 // e2e テストで Claude API の代わりに応答するサーバー。質問の内容で応答を変える。
-// 「エラー」→ 500、「犬」→ cannot_answer、「HTML」→ HTML を含む回答、それ以外 → 引用付きの回答。
+// 「エラー」→ 500、「犬」→ cannot_answer、「HTML」→ HTML を含む回答、AMBIGUOUS → ask_clarification、それ以外 → 引用付きの回答。
 import { createServer } from "node:http";
 import { anthropicStreamEvents, type Block } from "../test/anthropic-sse.ts";
-import { ANSWER, HTML_ANSWER } from "./fixtures.ts";
+import { AMBIGUOUS, ANSWER, CLARIFY, HTML_ANSWER } from "./fixtures.ts";
 
 const CHUNK_DELAY_MS = 400;
 const port = Number(process.argv[2]);
@@ -12,6 +12,7 @@ function blocksFor(body: string): Block[] {
   const sources = request.messages[0].content.filter((c) => c.type === "search_result").map((c) => c.source!);
   if (body.includes("犬")) return [{ type: "tool_use", name: "cannot_answer", input: { reason: "答えがない" } }];
   if (body.includes("HTML")) return [{ type: "text", text: [HTML_ANSWER] }];
+  if (body.includes(AMBIGUOUS)) return [{ type: "tool_use", name: "ask_clarification", input: CLARIFY }];
   return [
     { type: "text", text: ANSWER[0], citations: [{ source: sources[0], cited_text: "妊娠したら、お住まいの市区町村に妊娠の届出をしてください。" }] },
     { type: "text", text: ANSWER[1] },

@@ -107,7 +107,6 @@ function Consent({ onAccept }: { onAccept: () => void }) {
 
 function Chat() {
   const [question, setQuestion] = useState("");
-  const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState<Answer>(emptyAnswer);
   const [status, setStatus] = useState<Status>("idle");
   const [failure, setFailure] = useState<Failure>("error");
@@ -145,7 +144,6 @@ function Chat() {
   async function submit(q: string) {
     if (!q.trim() || status === "answering") return;
     setQuestion(q);
-    setAsked(q);
     setAnswer(emptyAnswer);
     setInteractionId(null);
     setStatus("answering");
@@ -201,7 +199,6 @@ function Chat() {
         <AnswerView
           key={interactionId}
           answer={answer}
-          question={asked}
           onAsk={(q) => void submit(q)}
           onFeedback={interactionId ? (resolved) => withSession(() => sendFeedback(interactionId, resolved)) : undefined}
         />

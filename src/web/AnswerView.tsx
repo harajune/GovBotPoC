@@ -11,13 +11,12 @@ const faqText = (answer: string) => answer.replace(/<([^,<>]+),\s*(https?:\/\/[^
 
 type Props = {
   answer: Answer;
-  question: string;
   onAsk: (question: string) => void;
   // 回答で解決したかを送る。送れないときは undefined にする。
   onFeedback?: (resolved: boolean) => Promise<void>;
 };
 
-export function AnswerView({ answer, question, onAsk, onFeedback }: Props) {
+export function AnswerView({ answer, onAsk, onFeedback }: Props) {
   return (
     <section aria-labelledby="answer-heading" className="mt-4 flex flex-col gap-6">
       <h2 id="answer-heading" className="text-std-24B-150">
@@ -38,7 +37,7 @@ export function AnswerView({ answer, question, onAsk, onFeedback }: Props) {
         </>
       )}
 
-      {answer.clarify && <Clarify {...answer.clarify} onSelect={(option) => onAsk(`${question}（${option}）`)} />}
+      {answer.clarify && <Clarify {...answer.clarify} onSelect={onAsk} />}
       {answer.noAnswer && <NoAnswer />}
       {answer.fallback && <Fallback reason={answer.fallback} faqs={answer.relatedFaqs} />}
       {answer.sources.length > 0 && <Sources sources={answer.sources} cited={answer.cited} />}
